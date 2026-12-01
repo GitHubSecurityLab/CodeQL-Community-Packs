@@ -19,8 +19,10 @@ authorization attribute that applies to it, and no <code>&lt;location&gt;</code>
 </p>
 <p>
 The MVC and Web API <code>Authorize</code> attributes (<code>System.Web.Mvc.AuthorizeAttribute</code>
-and <code>System.Web.Http.AuthorizeAttribute</code>) are filters of their own pipelines. They do
-not run for a web method, so they do not protect it.
+and <code>System.Web.Http.AuthorizeAttribute</code>) and Web API
+<code>System.Web.Http.Filters.AuthorizationFilterAttribute</code> filters run only in their own
+pipelines. They do not run for a web method, so they do not protect it. The query therefore does
+not treat these attributes or their subclasses as authorization for web methods.
 </p>
 
 </overview>
@@ -30,7 +32,9 @@ not run for a web method, so they do not protect it.
 Check that the caller is authenticated and authorized before changing data, for example with
 <code>Context.User.Identity.IsAuthenticated</code> or <code>Context.User.IsInRole(...)</code>. Alternatively,
 deny access to unauthorized users with an <code>authorization</code> element in a
-<code>&lt;location&gt;</code> element of <code>Web.config</code> that covers the service.
+<code>&lt;location&gt;</code> element of <code>Web.config</code> that covers the service. When an
+operation acts on a selected resource, also verify that the caller is authorized to act on that
+specific resource.
 </p>
 
 </recommendation>
@@ -51,8 +55,8 @@ public string TransferBalance(long from, long to, double amount)
 ]]></sample>
 
 <p>
-The method is fixed by checking that the caller is authenticated (and, ideally, owns the debited
-account):
+The method checks both that the caller is authenticated and that the caller may debit the selected
+account. <code>CanDebitAccount</code> represents an application-specific authorization check:
 </p>
 
 <sample language="csharp"><![CDATA[
@@ -61,6 +65,8 @@ public string TransferBalance(long from, long to, double amount)
 {
     if (!Context.User.Identity.IsAuthenticated)
         return "Unauthorized";
+    if (!CanDebitAccount(Context.User, from))
+        return "Unauthorized";
     Withdraw(from, amount);
     Deposit(to, amount);
     return "OK";
@@ -68,7 +74,9 @@ public string TransferBalance(long from, long to, double amount)
 ]]></sample>
 
 <p>
-The following <code>Web.config</code> file denies anonymous users access to the service:
+The following <code>Web.config</code> file denies anonymous users access to the service, but does
+not determine whether an authenticated caller may debit the selected account. The account-specific
+authorization check is still required:
 </p>
 
 <sample language="xml"><![CDATA[

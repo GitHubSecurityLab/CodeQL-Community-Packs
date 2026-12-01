@@ -30,6 +30,10 @@ private predicate isPipelineAuthorizeAttribute(Attribute attr) {
   attr.getType()
       .getABaseType*()
       .hasFullyQualifiedName(["System.Web.Mvc", "System.Web.Http"], "AuthorizeAttribute")
+  or
+  attr.getType()
+      .getABaseType*()
+      .hasFullyQualifiedName("System.Web.Http.Filters", "AuthorizationFilterAttribute")
 }
 
 /** Holds if `m` has an authorization attribute that applies to a web method. */

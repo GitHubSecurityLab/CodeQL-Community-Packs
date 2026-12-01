@@ -6,4 +6,9 @@
 | AccountService.asmx.cs:116:21:116:30 | DeleteUser | This web method is missing an authorization check. |
 | AccountService.asmx.cs:137:28:137:40 | TransferFunds | This web method is missing an authorization check. |
 | App_Code/WebService.cs:46:31:46:45 | TransferBalance | This web method is missing an authorization check. |
+| Regression.cs:13:21:13:31 | ATMWithdraw | This web method is missing an authorization check. |
+| Regression.cs:17:21:17:29 | XMLUpdate | This web method is missing an authorization check. |
+| Regression.cs:29:21:29:36 | WithdrawFiltered | This web method is missing an authorization check. |
+| Regression.cs:33:21:33:35 | DepositFiltered | This web method is missing an authorization check. |
+| Regression.cs:46:28:46:37 | UpdatePage | This web method is missing an authorization check. |
 | WebConfig/UnconfiguredService.asmx.cs:9:21:9:33 | TransferFunds | This web method is missing an authorization check. |

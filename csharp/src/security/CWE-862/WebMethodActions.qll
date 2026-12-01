@@ -5,6 +5,7 @@
 
 import csharp
 private import semmle.code.csharp.frameworks.system.web.Services
+private import semmle.code.csharp.frameworks.system.web.UI
 private import semmle.code.csharp.security.auth.ActionMethods
 
 /**
@@ -13,7 +14,12 @@ private import semmle.code.csharp.security.auth.ActionMethods
  */
 class WebMethodActionMethod extends ActionMethod {
   WebMethodActionMethod() {
-    this.getAnAttribute().getType() instanceof SystemWebServicesWebMethodAttributeClass
+    this.getAnAttribute().getType() instanceof SystemWebServicesWebMethodAttributeClass and
+    this.isPublic() and
+    (
+      not this.getDeclaringType().getBaseClass*() instanceof SystemWebUIPageClass or
+      this.isStatic()
+    )
   }
 
   /**
@@ -25,7 +31,8 @@ class WebMethodActionMethod extends ActionMethod {
     super.isEdit()
     or
     this.getName()
-        // separate camelCase words
+        // Separate initialisms and camelCase words.
+        .regexpReplaceAll("([A-Z])([A-Z][a-z])", "$1_$2")
         .regexpReplaceAll("([a-z])([A-Z])", "$1_$2")
         .regexpMatch("(?i)(.*_)?(transfer|withdraw|deposit|update|remove)(_.*)?")
   }

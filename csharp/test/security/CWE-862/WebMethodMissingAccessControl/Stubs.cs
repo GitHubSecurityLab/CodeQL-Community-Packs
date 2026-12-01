@@ -43,3 +43,8 @@ namespace System.Web.Http
 {
     public class AuthorizeAttribute : System.Attribute { }
 }
+
+namespace System.Web.Http.Filters
+{
+    public class AuthorizationFilterAttribute : System.Attribute { }
+}
