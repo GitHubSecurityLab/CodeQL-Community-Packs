@@ -232,11 +232,313 @@ namespace JwtTests
             return Base64UrlEncoder.Decode(parts[1]); // $ Alert
         }
 
+        // BAD/GOOD: verification after the first decode must not suppress that decode,
+        // even when a later decode of the same split is preceded by a signature read.
+        public string DecodeBeforeAndAfterSignature(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var payload = parts[1]; // $ Source
+            var first = Base64UrlEncoder.Decode(payload); // $ Alert
+            if (parts[2] != expected)
+                throw new UnauthorizedAccessException();
+            var second = Base64UrlEncoder.Decode(payload); // GOOD
+            return first + second;
+        }
+
+        // BAD: the signature is read only on an optional path.
+        public string DecodeAfterOptionalSignature(string token, string expected, bool check)
+        {
+            var parts = token.Split('.');
+            if (check && parts[2] != expected)
+                throw new UnauthorizedAccessException();
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: catching a failed validation allows decoding an invalid token.
+        public string DecodeAfterCaughtValidation(string token, byte[] key)
+        {
+            var handler = new JwtSecurityTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+            try
+            {
+                handler.ValidateToken(token, parameters, out _);
+            }
+            catch (Exception)
+            {
+            }
+            var parts = token.Split('.');
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: the throw is conditional, so an invalid result may still be decoded.
+        public async Task<string> DecodeAfterConditionalThrow(string token, byte[] key, bool reject)
+        {
+            var handler = new JsonWebTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+            var validation = await handler.ValidateTokenAsync(token, parameters);
+            if (!validation.IsValid)
+            {
+                if (reject)
+                    throw new UnauthorizedAccessException();
+            }
+            var parts = token.Split('.');
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: an invalid-result throw caught locally does not guard the decode.
+        public async Task<string> DecodeAfterCaughtAsyncThrow(string token, byte[] key)
+        {
+            var handler = new JsonWebTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+            var validation = await handler.ValidateTokenAsync(token, parameters);
+            try
+            {
+                if (!validation.IsValid)
+                    throw new UnauthorizedAccessException();
+            }
+            catch (Exception)
+            {
+            }
+            var parts = token.Split('.');
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: a throw caught within the invalid branch does not reject the result.
+        public async Task<string> DecodeAfterCaughtInnerThrow(string token, byte[] key)
+        {
+            var handler = new JsonWebTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+            var validation = await handler.ValidateTokenAsync(token, parameters);
+            if (!validation.IsValid)
+            {
+                try
+                {
+                    throw new UnauthorizedAccessException();
+                }
+                catch (Exception)
+                {
+                }
+            }
+            var parts = token.Split('.');
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: an unrelated unconditional read must not be paired with an optional check.
+        public string DecodeAfterUnrelatedSignatureRead(string token, string expected, bool check)
+        {
+            var parts = token.Split('.');
+            Console.WriteLine(parts[2]);
+            if (check && parts[2] != expected)
+                throw new UnauthorizedAccessException();
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: a valid-looking initial result can bypass conditional validation.
+        public async Task<string> DecodeAfterOptionalAsyncValidation(string token, byte[] key, bool check)
+        {
+            var handler = new JsonWebTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+            var validation = new TokenValidationResult { IsValid = true };
+            if (check)
+                validation = await handler.ValidateTokenAsync(token, parameters);
+            if (!validation.IsValid)
+                throw new UnauthorizedAccessException();
+            var parts = token.Split('.');
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: an exception during async validation is caught, leaving the old result.
+        public async Task<string> DecodeAfterCaughtAsyncValidation(string token, byte[] key)
+        {
+            var handler = new JsonWebTokenHandler();
+            var parameters = new TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new SymmetricSecurityKey(key)
+            };
+            var validation = new TokenValidationResult { IsValid = true };
+            try
+            {
+                validation = await handler.ValidateTokenAsync(token, parameters);
+            }
+            catch (Exception)
+            {
+            }
+            if (!validation.IsValid)
+                throw new UnauthorizedAccessException();
+            var parts = token.Split('.');
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
         // GOOD: not a JWT, the string is not split on '.'.
         public byte[] DecodeSecondField(string csv)
         {
             var fields = csv.Split(',');
             return Convert.FromBase64String(fields[1]);
+        }
+
+        // BAD: the signature is read unconditionally, but checking it is optional.
+        public string DecodeAfterOptionalComparison(string token, string expected, bool check)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            if (check && signature != expected)
+                throw new UnauthorizedAccessException();
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: the comparison happens after decoding.
+        public string DecodeBeforeComparison(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            var payload = Base64UrlEncoder.Decode(parts[1]); // $ Alert
+            if (signature != expected)
+                throw new UnauthorizedAccessException();
+            return payload;
+        }
+
+        // BAD: an unconditional comparison whose result is discarded does not guard the decode.
+        public string DecodeAfterIgnoredComparison(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            _ = signature == expected;
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: verification is optional despite the unconditional signature read.
+        public string DecodeAfterOptionalVerification(string token, byte[] expected, bool check)
+        {
+            var parts = token.Split('.');
+            var signature = Base64UrlEncoder.DecodeBytes(parts[2]);
+            if (check && !CryptographicOperations.FixedTimeEquals(expected, signature))
+                throw new UnauthorizedAccessException();
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: a verification result can be ignored.
+        public string DecodeAfterIgnoredVerification(string token, byte[] expected)
+        {
+            var parts = token.Split('.');
+            var signature = Base64UrlEncoder.DecodeBytes(parts[2]);
+            CryptographicOperations.FixedTimeEquals(expected, signature);
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: a conditional rejection lets a failed comparison reach the decode.
+        public string DecodeAfterConditionalComparisonRejection(string token, string expected, bool reject)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            if (signature != expected && reject)
+                throw new UnauthorizedAccessException();
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: a caught verification failure does not guard the decode.
+        public string DecodeAfterCaughtComparison(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            try
+            {
+                if (signature != expected)
+                    throw new UnauthorizedAccessException();
+            }
+            catch (Exception)
+            {
+            }
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // BAD: a rejection caught inside the invalid branch does not guard the decode.
+        public string DecodeAfterCaughtInnerComparison(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            if (signature != expected)
+            {
+                try
+                {
+                    throw new UnauthorizedAccessException();
+                }
+                catch (Exception)
+                {
+                }
+            }
+            return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+        }
+
+        // GOOD: decode is reached only on the matching comparison edge.
+        public string DecodeOnMatchingComparison(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            if (signature == expected)
+                return Base64UrlEncoder.Decode(parts[1]);
+            throw new UnauthorizedAccessException();
+        }
+
+        // GOOD: a successful verification guards the decode.
+        public string DecodeOnSuccessfulVerification(string token, byte[] expected)
+        {
+            var parts = token.Split('.');
+            var signature = Base64UrlEncoder.DecodeBytes(parts[2]);
+            if (!CryptographicOperations.FixedTimeEquals(expected, signature))
+                return null;
+            return Base64UrlEncoder.Decode(parts[1]);
+        }
+
+        // BAD: this branch decodes only when the signatures differ.
+        public string DecodeOnMismatchingComparison(string token, string expected)
+        {
+            var parts = token.Split('.');
+            var signature = parts[2];
+            if (signature != expected)
+                return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+            return null;
+        }
+
+        // BAD: this branch decodes only when verification fails.
+        public string DecodeOnFailedVerification(string token, byte[] expected)
+        {
+            var parts = token.Split('.');
+            var signature = Base64UrlEncoder.DecodeBytes(parts[2]);
+            if (!CryptographicOperations.FixedTimeEquals(expected, signature))
+                return Base64UrlEncoder.Decode(parts[1]); // $ Alert
+            return null;
+        }
+
+        // BAD: the verifier is called after the decode.
+        public string DecodeBeforeVerification(string token, byte[] expected)
+        {
+            var parts = token.Split('.');
+            var signature = Base64UrlEncoder.DecodeBytes(parts[2]);
+            var payload = Base64UrlEncoder.Decode(parts[1]); // $ Alert
+            if (!CryptographicOperations.FixedTimeEquals(expected, signature))
+                throw new UnauthorizedAccessException();
+            return payload;
         }
     }
 }

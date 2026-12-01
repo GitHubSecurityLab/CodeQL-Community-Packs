@@ -48,16 +48,24 @@ The following example validates the token signature before it reads any claims:
 <ul>
 <li>
 A read of the signature segment (index <code>2</code>) of the same <code>Split</code> result counts as evidence of
-verification only when it, or its base64-decoded value, reaches a comparison or an argument of a method whose name
-contains <code>verify</code> or <code>equals</code>. The query does not check that the result of that comparison
-is used, or that the comparison is a correct cryptographic check. Logging the segment does not count.
+verification only when it, or its base64-decoded value, reaches an equality or inequality comparison or an argument
+of a method whose name contains <code>verify</code> or <code>equals</code>. Both the read and the comparison or call
+must dominate the specific decode, and the matching comparison edge or the <code>true</code> call-result edge must
+guard it. A comparison or call in a <code>try</code> block with a <code>catch</code> is not recognized, even if the
+catch rethrows. The query does not establish that the other operand is a trusted expected signature, that a named
+method actually verifies a signature, or that the cryptographic check is correct. Conversely, valid checks with
+different shapes or checks in another callable may be reported. Dominance is local to a callable.
 </li>
 <li>
 Validation by a library is recognized when a call to <code>JwtSecurityTokenHandler.ValidateToken</code> on the same
 token dominates the decode, and the <code>TokenValidationParameters</code> object initializer passed to it enables
-<code>ValidateIssuerSigningKey</code> and sets <code>IssuerSigningKey</code>. For
-<code>JsonWebTokenHandler.ValidateTokenAsync</code>, the decode must also be dominated by an
-<code>if (!result.IsValid)</code> check whose branch throws.
+<code>ValidateIssuerSigningKey</code> and sets <code>IssuerSigningKey</code>. Calls in a <code>try</code> block with
+a <code>catch</code> are not recognized, even if the catch rethrows. For
+<code>JsonWebTokenHandler.ValidateTokenAsync</code>, the awaited validation must dominate the decode and the valid edge
+of an <code>if (!result.IsValid)</code> check must guard it. Awaited validation or a check inside a
+<code>try</code> block with a <code>catch</code> is not recognized. The query does not prove that the configured
+key is non-null and trusted, that the parameters are not subsequently changed, or that other settings require
+a signature.
 </li>
 <li>
 Code that has the token validated elsewhere before it decodes the payload, for example by a remote service, by
