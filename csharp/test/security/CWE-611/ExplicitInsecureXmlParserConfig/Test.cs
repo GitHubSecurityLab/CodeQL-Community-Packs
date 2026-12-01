@@ -236,6 +236,131 @@ public class AdditionalCases
         return XmlReader.Create(stream, settings); // GOOD
     }
 
+    public class RegressionCases
+    {
+        public void ResolverOrigins(Stream input, bool choice)
+        {
+            XmlResolver none = null;
+            XmlResolver noneAlias = (XmlResolver)none;
+            XmlResolver secure = new XmlSecureResolver(new XmlUrlResolver(), "https://example.com/");
+            XmlResolver secureAlias = (XmlResolver)secure;
+            XmlResolver unsafeResolver = new XmlUrlResolver();
+            XmlResolver unsafeAlias = (XmlResolver)unsafeResolver;
+            XmlResolver mixed = choice ? noneAlias : unsafeAlias;
+            XmlResolver safeMixed = choice ? noneAlias : secureAlias;
+
+            var s1 = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = noneAlias };
+            XmlReader.Create(input, s1); // GOOD
+            var s2 = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = secureAlias };
+            XmlReader.Create(input, s2); // GOOD
+            var s3 = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = unsafeAlias };
+            XmlReader.Create(input, s3); // BAD
+            var s4 = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = mixed };
+            XmlReader.Create(input, s4); // BAD
+            var s5 = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = safeMixed };
+            XmlReader.Create(input, s5); // GOOD
+        }
+
+        public void DtdAliases(Stream input, bool choice, DtdProcessing unknown)
+        {
+            DtdProcessing parse = DtdProcessing.Parse;
+            DtdProcessing prohibit = DtdProcessing.Prohibit;
+            DtdProcessing ignore = DtdProcessing.Ignore;
+            DtdProcessing mixed = choice ? prohibit : parse;
+            bool disabled = true;
+            bool enabled = false;
+            bool mixedBool = choice ? disabled : enabled;
+            var s1 = new XmlReaderSettings { DtdProcessing = parse, XmlResolver = new XmlUrlResolver() };
+            XmlReader.Create(input, s1); // BAD
+            var s2 = new XmlReaderSettings { DtdProcessing = prohibit, XmlResolver = new XmlUrlResolver() };
+            XmlReader.Create(input, s2); // GOOD
+            var s3 = new XmlReaderSettings { ProhibitDtd = enabled, XmlResolver = new XmlUrlResolver() };
+            XmlReader.Create(input, s3); // BAD
+            var s4 = new XmlReaderSettings { ProhibitDtd = disabled, XmlResolver = new XmlUrlResolver() };
+            XmlReader.Create(input, s4); // GOOD
+            var s5 = new XmlReaderSettings { DtdProcessing = mixed, XmlResolver = new XmlUrlResolver() };
+            XmlReader.Create(input, s5); // BAD
+            var s6 = new XmlReaderSettings { ProhibitDtd = mixedBool, XmlResolver = new XmlUrlResolver() };
+            XmlReader.Create(input, s6); // BAD
+
+            var r1 = new XmlTextReader(input); // GOOD
+            r1.XmlResolver = new XmlUrlResolver();
+            r1.DtdProcessing = ignore;
+            r1.Read();
+            var r2 = new XmlTextReader(input); // GOOD
+            r2.XmlResolver = new XmlUrlResolver();
+            r2.ProhibitDtd = disabled;
+            r2.Read();
+            var r3 = new XmlTextReader(input); // BAD
+            r3.XmlResolver = new XmlUrlResolver();
+            r3.DtdProcessing = mixed;
+            r3.Read();
+            var r4 = new XmlTextReader(input); // BAD
+            r4.XmlResolver = new XmlUrlResolver();
+            r4.ProhibitDtd = mixedBool;
+            r4.Read();
+            DtdProcessing mixedUnknown = choice ? prohibit : unknown;
+            var r5 = new XmlTextReader(input); // BAD
+            r5.XmlResolver = new XmlUrlResolver();
+            r5.DtdProcessing = mixedUnknown;
+            r5.Read();
+        }
+
+        public void SettingsPostUse(Stream[] inputs)
+        {
+            foreach (var input in inputs)
+            {
+                var s1 = new XmlReaderSettings();
+                s1.DtdProcessing = DtdProcessing.Parse;
+                s1.XmlResolver = new XmlUrlResolver();
+                XmlReader.Create(input, s1); // BAD
+                s1.XmlResolver = null;
+
+                var s2 = new XmlReaderSettings();
+                s2.DtdProcessing = DtdProcessing.Parse;
+                s2.XmlResolver = new XmlUrlResolver();
+                XmlReader.Create(input, s2); // BAD
+                s2.DtdProcessing = DtdProcessing.Prohibit;
+
+                var s3 = new XmlReaderSettings();
+                s3.DtdProcessing = DtdProcessing.Parse;
+                s3.XmlResolver = new XmlUrlResolver();
+                s3.XmlResolver = null;
+                XmlReader.Create(input, s3); // GOOD
+            }
+        }
+
+        public void TextReaderPostUse(Stream[] inputs)
+        {
+            foreach (var input in inputs)
+            {
+                var r1 = new XmlTextReader(input); // BAD
+                r1.XmlResolver = new XmlUrlResolver();
+                r1.Read();
+                r1.XmlResolver = null;
+                var r2 = new XmlTextReader(input); // BAD
+                r2.XmlResolver = new XmlUrlResolver();
+                r2.Read();
+                r2.ProhibitDtd = true;
+                var r3 = new XmlTextReader(input); // GOOD
+                r3.XmlResolver = new XmlUrlResolver();
+                r3.ProhibitDtd = true;
+                r3.Read();
+            }
+        }
+
+        public void SettingsReusedInLoop(Stream[] inputs)
+        {
+            var settings = new XmlReaderSettings();
+            settings.DtdProcessing = DtdProcessing.Parse;
+            foreach (var input in inputs)
+            {
+                XmlReader.Create(input, settings); // BAD: later iterations reuse the resolver
+                settings.XmlResolver = new XmlUrlResolver();
+            }
+        }
+    }
+
     public XmlReader SettingsParseWithUrlResolverStream(Stream stream)
     {
         var settings = new XmlReaderSettings();
@@ -324,5 +449,80 @@ public class AdditionalCases
             textReader.DtdProcessing = DtdProcessing.Prohibit;
             textReader.Read();
         }
+    }
+
+    public class DirectResolverCasts
+    {
+        public void Check(Stream input)
+        {
+            var nullSettings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Parse,
+                XmlResolver = (XmlResolver)null
+            };
+            XmlReader.Create(input, nullSettings); // GOOD
+
+            var secureSettings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Parse,
+                XmlResolver = (XmlResolver)new XmlSecureResolver(new XmlUrlResolver(), "https://example.com/")
+            };
+            XmlReader.Create(input, secureSettings); // GOOD
+
+            var unsafeSettings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Parse,
+                XmlResolver = (XmlResolver)new XmlUrlResolver()
+            };
+            XmlReader.Create(input, unsafeSettings); // BAD
+        }
+    }
+
+    public void ObjectResolverCasts(Stream input)
+    {
+        object unsafeObject = new XmlUrlResolver();
+        object nullObject = null;
+        object secureObject = new XmlSecureResolver(new XmlUrlResolver(), "https://example.com/");
+        var unsafeSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = (XmlResolver)unsafeObject };
+        XmlReader.Create(input, unsafeSettings); // BAD
+        var nullSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = (XmlResolver)nullObject };
+        XmlReader.Create(input, nullSettings); // GOOD
+        var secureSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse, XmlResolver = (XmlResolver)secureObject };
+        XmlReader.Create(input, secureSettings); // GOOD
+    }
+
+    public void SequentialResolverWritesInLoop(Stream[] inputs)
+    {
+        var unsafeSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse };
+        var safeSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Parse };
+        foreach (var input in inputs)
+        {
+            unsafeSettings.XmlResolver = null;
+            unsafeSettings.XmlResolver = new XmlUrlResolver();
+            XmlReader.Create(input, unsafeSettings); // BAD
+            safeSettings.XmlResolver = new XmlUrlResolver();
+            safeSettings.XmlResolver = null;
+            XmlReader.Create(input, safeSettings); // GOOD
+        }
+    }
+
+    public void ConditionalProhibitDtd(Stream input, bool choice, bool flag)
+    {
+        var first = new XmlTextReader(input); // BAD
+        first.XmlResolver = new XmlUrlResolver();
+        first.ProhibitDtd = choice ? true : !flag;
+        first.Read();
+        var second = new XmlTextReader(input); // BAD
+        second.XmlResolver = new XmlUrlResolver();
+        second.ProhibitDtd = choice ? !flag : true;
+        second.Read();
+        var safeFirst = new XmlTextReader(input); // GOOD
+        safeFirst.XmlResolver = new XmlUrlResolver();
+        safeFirst.ProhibitDtd = choice ? true : true;
+        safeFirst.Read();
+        var safeSecond = new XmlTextReader(input); // GOOD
+        safeSecond.XmlResolver = new XmlUrlResolver();
+        safeSecond.ProhibitDtd = choice ? !false : true;
+        safeSecond.Read();
     }
 }
