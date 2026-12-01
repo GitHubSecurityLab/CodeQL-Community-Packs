@@ -103,5 +103,25 @@ public class ReverseDnsAccessControl
         }
     }
 
+    // BAD: reverse DNS host name is the receiver of Equals.
+    public void GetHostEntryEqualsConfiguredHostBad(IPAddress peer, string configuredHost, string user, string password)
+    {
+        IPHostEntry hostInfo = Dns.GetHostEntry(peer); // source
+        if (hostInfo.HostName.Equals(configuredHost)) // BAD: reported
+        {
+            Login(user, password);
+        }
+    }
+
+    // BAD: reverse DNS host name is the argument to Equals.
+    public void GetHostEntryConfiguredHostEqualsBad(IPAddress peer, string configuredHost, string user, string password)
+    {
+        IPHostEntry hostInfo = Dns.GetHostEntry(peer); // source
+        if (configuredHost.Equals(hostInfo.HostName)) // BAD: reported
+        {
+            Login(user, password);
+        }
+    }
+
     private static void Login(string user, string password) { }
 }
