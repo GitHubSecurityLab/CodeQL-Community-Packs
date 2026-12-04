@@ -1,0 +1,4 @@
+| Routes.cs:28:13:28:99 | call to method MapPageRoute | This Web Forms route disables physical URL authorization checks. |
+| Routes.cs:29:13:29:81 | call to method MapPageRoute | This Web Forms route disables physical URL authorization checks. |
+| Routes.cs:30:13:30:90 | call to method MapPageRoute | This Web Forms route disables physical URL authorization checks. |
+| Routes.cs:31:13:31:100 | call to method MapPageRoute | This Web Forms route disables physical URL authorization checks. |
