@@ -191,36 +191,53 @@ private predicate propertyWrite(Expr e, Property p) {
 /* ------------------------------------------------------------------------- */
 /* CWE-523: credentials submitted by an HTML form over plain HTTP             */
 /* ------------------------------------------------------------------------- */
-/** A string literal opening an HTML form whose `action` is an `http://` URL. */
-private class HttpFormLiteral extends StringLiteral {
-  HttpFormLiteral() {
-    this.getValue().regexpMatch("(?is).*<form\\b[^>]*\\baction\\s*=\\s*['\"]?http://.*")
-  }
+/** Gets the first opening form's attributes from a literal. */
+private string formAttributes(StringLiteral form) {
+  result = form.getValue().regexpCapture("(?is)(?:(?!<form\\b).)*<form\\b([^>]*)>.*", 1)
 }
 
-/** A string literal containing an HTML password input. */
-private class PasswordInputLiteral extends StringLiteral {
-  PasswordInputLiteral() {
-    this.getValue().regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
-  }
+/** Holds if a password input is emitted inside this form on the same response. */
+private predicate formContainsPassword(StringLiteral form) {
+  exists(MethodCall first, BasicBlock block, int start, string html, string body |
+    first.getArgument(0) = form and
+    clientResponseWrite(form) and
+    block.getNode(start) = first.getControlFlowNode() and
+    html =
+      concat(int i, MethodCall call, StringLiteral text |
+        block.getNode(i) = call.getControlFlowNode() and
+        i >= start and
+        text = call.getArgument(0) and
+        clientResponseWrite(text) and
+        sameEntity(first.getQualifier(), call.getQualifier())
+      |
+        text.getValue(), "" order by i
+      ) and
+    body = html.regexpCapture("(?is)(?:(?!<form\\b).)*<form\\b[^>]*>((?:(?!</?form\\b).)*).*", 1) and
+    body.regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
+  )
+}
+
+/** A string literal opening an HTML form whose `action` is an `http://` URL. */
+private class HttpFormLiteral extends StringLiteral {
+  HttpFormLiteral() { formAttributes(this).regexpMatch("(?is).*\\baction\\s*=\\s*['\"]?http://.*") }
 }
 
 /** A string literal opening a form that submits fields through the URL. */
 private class GetFormLiteral extends StringLiteral {
   GetFormLiteral() {
-    this.getValue().regexpMatch("(?is).*<form\\b[^>]*\\bmethod\\s*=\\s*['\"]?get\\b.*")
+    exists(string attributes | attributes = formAttributes(this) |
+      attributes.regexpMatch("(?is).*\\bmethod\\s*=\\s*['\"]?get\\b.*")
+      or
+      not attributes.regexpMatch("(?is).*\\bmethod\\s*=.*")
+    )
   }
 }
 
 /** Holds if `form` is an HTML login form that posts credentials over unencrypted HTTP. */
-predicate credentialFormOverHttp(HttpFormLiteral form) {
-  exists(PasswordInputLiteral pw | pw.getEnclosingCallable() = form.getEnclosingCallable())
-}
+predicate credentialFormOverHttp(HttpFormLiteral form) { formContainsPassword(form) }
 
 /** Holds if `form` submits a password field using the GET method. */
-private predicate credentialFormOverGet(GetFormLiteral form) {
-  exists(PasswordInputLiteral pw | pw.getEnclosingCallable() = form.getEnclosingCallable())
-}
+private predicate credentialFormOverGet(GetFormLiteral form) { formContainsPassword(form) }
 
 /* ------------------------------------------------------------------------- */
 /* CWE-200: stored credentials rendered into a web response                  */
@@ -729,17 +746,14 @@ private predicate isDecodedPlaintextResult(Call decoded) {
   )
   or
   decoded.getTarget().getName().regexpMatch("(?i).*(decode|decrypt|unprotect).*") and
-  not decoded.getTarget().getName().regexpMatch("(?i).*(url|html|xml|javascript|uri|ldap).*")
+  not decoded.getTarget().getName().regexpMatch("(?i).*(url|html|xml|javascript|uri|ldap).*") and
+  decoded.getType() instanceof StringType
 }
 
 private module StoredPasswordRecoveryConfig implements DataFlow::ConfigSig {
   predicate isSource(DataFlow::Node source) { source.asExpr() instanceof StoredPasswordRead }
 
-  predicate isSink(DataFlow::Node sink) {
-    decodedValue(sink.asExpr()) and
-    // report the call site rather than the implementation of a decoding helper
-    not sink.getEnclosingCallable().getName().regexpMatch("(?i).*(decode|decrypt|unprotect).*")
-  }
+  predicate isSink(DataFlow::Node sink) { decodedValue(sink.asExpr()) }
 }
 
 private module StoredPasswordRecoveryFlow = TaintTracking::Global<StoredPasswordRecoveryConfig>;
@@ -863,6 +877,8 @@ private class CredentialStringConversion extends Expr {
       this = any(InterpolatedStringExpr ise).getAnInsert()
       or
       exists(AddExpr add | add.getType() instanceof StringType | this = add.getAnOperand())
+      or
+      logSink(DataFlow::exprNode(this))
     )
   }
 }
@@ -1236,7 +1252,15 @@ predicate credentialAndDataExposure(
       sameEntity(target.getQualifier(), sink.asExpr()) and
       write.getEnclosingCallable() =
         [sink.asExpr().getEnclosingCallable(), source.asParameter().getCallable()] and
-      protectsPersistedPassword(write.getRightOperand(), sink.asExpr(), p)
+      protectsPersistedPassword(write.getRightOperand()) and
+      write.getControlFlowNode().dominates(sink.asExpr().getControlFlowNode()) and
+      not exists(AssignExpr later, PropertyAccess laterTarget |
+        laterTarget = later.getLeftOperand() and
+        laterTarget.getTarget().getUnboundDeclaration() = p and
+        sameEntity(laterTarget.getQualifier(), sink.asExpr()) and
+        write.getControlFlowNode().getASuccessor+() = later.getControlFlowNode() and
+        later.getControlFlowNode().getASuccessor+() = sink.asExpr().getControlFlowNode()
+      )
     ) and
     alert = sink.asExpr() and
     message =
@@ -1305,6 +1329,12 @@ predicate credentialAndDataExposure(
   // CWE-257 (stored password recovered)
   exists(DataFlow::Node source, DataFlow::Node sink |
     StoredPasswordRecoveryFlow::flow(source, sink) and
+    // Prefer a caller's decoding sink only when that same stored read reaches it.
+    not exists(DataFlow::Node outerSink |
+      StoredPasswordRecoveryFlow::flow(source, outerSink) and
+      source.getEnclosingCallable() = outerSink.getEnclosingCallable() and
+      sink.getEnclosingCallable() != outerSink.getEnclosingCallable()
+    ) and
     alert = sink.asExpr() and
     message =
       "The stored password from $@ is decoded back to plaintext, so passwords are stored in a recoverable format." and
@@ -1376,10 +1406,8 @@ predicate credentialAndDataExposure(
   )
 }
 
-/** Holds if `value` protects or clears a password, or restores one from another entity. */
-private predicate protectsPersistedPassword(
-  Expr value, Expr persistedEntity, CredentialProperty passwordProperty
-) {
+/** Holds if `value` protects or clears a password. */
+private predicate protectsPersistedPassword(Expr value) {
   exists(Call c |
     c = value and
     isProtectingCallable(c.getTarget())
@@ -1388,13 +1416,6 @@ private predicate protectsPersistedPassword(
   value instanceof NullLiteral
   or
   exists(StringLiteral literal | literal = value and literal.getValue() = "")
-  or
-  exists(PropertyAccess storedValue |
-    storedValue = value and
-    storedValue.getTarget().getUnboundDeclaration() = passwordProperty and
-    exists(storedValue.getQualifier()) and
-    not sameEntity(storedValue.getQualifier(), persistedEntity)
-  )
 }
 
 /** Holds if `first` and `second` refer to the same local, parameter, or field. */

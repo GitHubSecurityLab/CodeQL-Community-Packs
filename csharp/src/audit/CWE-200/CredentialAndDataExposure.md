@@ -26,6 +26,9 @@ transmitted, rendered, logged or stored. This query reports several patterns tha
 | CWE-319 | A password sent over a raw `TcpClient`/`NetworkStream` (directly or through a `StreamWriter`/`BinaryWriter`) or `Socket.Send` without TLS (`SslStream`). |
 | CWE-916 | A password hashed using MD5. |
 
+HTML form matching follows literal writes to the same response within a basic block,
+stopping at the next form boundary. An omitted form method defaults to GET.
+
 ## Recommendation
 
 * Store passwords with an adaptive, salted one-way hash such as PBKDF2 (`Rfc2898DeriveBytes`),
@@ -81,6 +84,11 @@ Razor views are analyzed through the C# code that the Razor source generator pro
 available in databases created with `--build-mode=none` or from a build that runs the Razor
 generator. Names are matched heuristically (for example `Password`, `Pwd`, `CreditCardNumber`),
 so credentials stored under unusual names are not detected.
+
+Entity Framework protection suppression requires a protecting assignment that dominates
+the persistence operation with no intervening password write. Separate protective assignments
+on different branches are conservatively reported. Copying another object's password does
+not establish that the value is protected.
 
 The query does not infer that an ASP.NET application lacks HTTPS enforcement based only on
 missing middleware, since TLS may be enforced by a reverse proxy or hosting platform. It does not

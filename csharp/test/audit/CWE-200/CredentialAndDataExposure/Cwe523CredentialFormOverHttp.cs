@@ -57,5 +57,38 @@ namespace Cwe523
             resp.Write("<input type='password' name='password'>");
             resp.Write("</form>");
         }
+
+        public void BadDefaultGet(HttpResponse resp)
+        {
+            resp.Write("<form action='/login'><input type='password' name='password'></form>"); // $ Alert
+        }
+
+        public void BadDefaultGetSplit(HttpResponse resp)
+        {
+            resp.Write("<form action='/login'>"); // $ Alert
+            resp.Write("<input type='password' name='password'>");
+            resp.Write("</form>");
+        }
+
+        public void GoodSeparateForms(HttpResponse resp)
+        {
+            resp.Write("<form action='http://example.com/search' method='get'>");
+            resp.Write("<input type='text' name='q'></form>");
+            resp.Write("<form action='https://example.com/login' method='post'>");
+            resp.Write("<input type='password' name='password'></form>");
+        }
+
+        public void GoodSeparateFormsOneLiteral(HttpResponse resp)
+        {
+            resp.Write("<form action='http://example.com/search' method='get'><input type='text' name='q'></form><form action='https://example.com/login' method='post'><input type='password' name='password'></form>");
+        }
+
+        public void GoodDifferentResponses(HttpResponse first, HttpResponse second)
+        {
+            first.Write("<form action='http://example.com/search' method='get'>");
+            second.Write("<form action='https://example.com/login' method='post'>");
+            second.Write("<input type='password' name='password'></form>");
+            first.Write("</form>");
+        }
     }
 }

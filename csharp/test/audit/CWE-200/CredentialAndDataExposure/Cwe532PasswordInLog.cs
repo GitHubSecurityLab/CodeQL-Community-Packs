@@ -72,5 +72,13 @@ namespace Cwe532
             System.Console.Out.Flush();
             string s = user.ToString();
         }
+
+        public void LogObjects(User user, Article article, RedactedUser redacted)
+        {
+            System.Console.WriteLine(user); // $ Alert
+            log4net.LogManager.GetLogger(typeof(UsersService)).Info(user); // $ Alert
+            System.Console.WriteLine(article);
+            System.Console.WriteLine(redacted);
+        }
     }
 }

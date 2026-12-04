@@ -57,5 +57,27 @@ namespace Cwe257Recovery
             return storedHash.Length == candidateHash.Length &&
                 storedHash[0] == candidateHash[0];
         }
+
+        public string DecodePassword(DataRow row)
+        {
+            return Encoding.UTF8.GetString(Convert.FromBase64String(row["Password"].ToString())); // $ Alert
+        }
+
+        private byte[] DecodeBytes(string value)
+        {
+            return Convert.FromBase64String(value);
+        }
+
+        public bool VerifyEncodedHashWrapper(DataRow row, byte[] candidateHash)
+        {
+            byte[] storedHash = DecodeBytes(row["Password"].ToString());
+            return storedHash.Length == candidateHash.Length &&
+                storedHash[0] == candidateHash[0];
+        }
+
+        public string RecoverWrappedBytes(DataRow row)
+        {
+            return Encoding.UTF8.GetString(DecodeBytes(row["Password"].ToString())); // $ Alert
+        }
     }
 }

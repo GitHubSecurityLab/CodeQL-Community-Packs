@@ -57,7 +57,7 @@ namespace Cwe256.Controllers
             return RedirectToAction("Index");
         }
 
-        // Safe: a conditional hash assignment protects the same entity before persistence.
+        // Unsafe: the false branch still persists the unprotected bound password.
         [HttpPost]
         public IActionResult EditWithConditionalHash(User user, bool changePassword)
         {
@@ -65,17 +65,17 @@ namespace Cwe256.Controllers
             {
                 user.Password = _crypto.HashPassword(user.Password, user.Salt);
             }
-            _context.Update(user);
+            _context.Update(user); // $ Alert
             _context.SaveChanges();
             return RedirectToAction("Index");
         }
 
-        // Safe: an existing stored hash is restored from another entity.
+        // Unsafe: the other model-bound object does not establish a stored hash.
         [HttpPost]
         public IActionResult RestoreStoredHash(User user, User storedUser)
         {
             user.Password = storedUser.Password;
-            _context.Update(user);
+            _context.Update(user); // $ Alert
             _context.SaveChanges();
             return RedirectToAction("Index");
         }
@@ -135,6 +135,21 @@ namespace Cwe256.Controllers
             _context.Update(article);
             _context.SaveChanges();
             return RedirectToAction("Index");
+        }
+
+        [HttpPost]
+        public void HashAfterPersist(User user)
+        {
+            _context.Update(user); // $ Alert
+            user.Password = _crypto.HashPassword(user.Password, user.Salt);
+        }
+
+        [HttpPost]
+        public void OverwriteHash(User user, string password)
+        {
+            user.Password = _crypto.HashPassword(user.Password, user.Salt);
+            user.Password = password;
+            _context.Update(user); // $ Alert
         }
     }
 }
