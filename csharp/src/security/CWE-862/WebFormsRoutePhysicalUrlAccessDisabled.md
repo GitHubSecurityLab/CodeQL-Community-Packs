@@ -14,17 +14,20 @@ authorization checks for every route to the page.
 
 ## Example
 
-The following route lets unauthenticated users reach `~/Admin/Orders.aspx` through the
-`admin/orders` URL, even if `Web.config` denies anonymous access to the `Admin` folder:
+Suppose `Web.config` denies anonymous access to the `Admin` folder. The following route
+maps the `orders` URL, which is outside that folder, to `~/Admin/Orders.aspx`. Because the
+physical page's authorization is not checked, unauthenticated users can reach the page
+through the route:
 
 ```csharp
-routes.MapPageRoute("orders", "admin/orders", "~/Admin/Orders.aspx", checkPhysicalUrlAccess: false); // BAD
+routes.MapPageRoute("orders", "orders", "~/Admin/Orders.aspx", checkPhysicalUrlAccess: false); // BAD
 ```
 
-Remove the argument, or set it to `true`, so the physical URL's authorization rules apply:
+Remove the argument, or set it to `true`, so the physical page's authorization rules apply
+to the route:
 
 ```csharp
-routes.MapPageRoute("orders", "admin/orders", "~/Admin/Orders.aspx"); // GOOD
+routes.MapPageRoute("orders", "orders", "~/Admin/Orders.aspx"); // GOOD
 ```
 
 ## References
