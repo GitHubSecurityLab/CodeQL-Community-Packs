@@ -1,0 +1,44 @@
+<!DOCTYPE qhelp PUBLIC
+  "-//Semmle//qhelp//EN"
+  "qhelp.dtd">
+<qhelp>
+  <overview>
+    <p>
+      <code>Assembly.Load</code> and <code>Assembly.LoadWithPartialName</code> interpret a string
+      argument as an assembly identity, not a file path. A file-like identity may therefore
+      indicate a mistaken assumption about which assembly will be loaded.
+    </p>
+    <p>
+      <code>Assembly.LoadFrom</code> and <code>Assembly.UnsafeLoadFrom</code> accept paths. A
+      relative path is resolved against the current directory, where an attacker with write access
+      may be able to plant an assembly.
+    </p>
+    <p>
+      This query reports known constant values and does not establish whether an attacker controls
+      the search directory. The standard assembly path injection query separately reports paths
+      derived from untrusted input.
+    </p>
+    <p>
+      Absolute URI-like strings are excluded from path-based reports. Some runtimes treat these
+      strings as file paths instead of URIs, so review them separately.
+    </p>
+  </overview>
+  <recommendation>
+    <p>
+      Load assemblies using a full path based on a trusted directory, or use an appropriate
+      strong-named assembly identity. Do not rely on the current directory when it can be modified
+      by an untrusted user.
+    </p>
+  </recommendation>
+  <example>
+    <p>
+      <code>Assembly.Load("plugin.dll")</code> requests the assembly identity
+      <code>plugin.dll</code>, rather than the file <code>plugin.dll</code>.
+      <code>Assembly.LoadFrom("plugin.dll")</code> instead loads a file relative to the current
+      directory. Use a fully qualified path rooted in a trusted directory for file-based loading.
+    </p>
+  </example>
+  <references>
+    <li>Microsoft Learn: <a href="https://learn.microsoft.com/dotnet/framework/deployment/best-practices-for-assembly-loading">Best practices for assembly loading</a>.</li>
+  </references>
+</qhelp>
