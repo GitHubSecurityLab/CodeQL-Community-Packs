@@ -57,6 +57,17 @@ namespace AssemblyLoadRelativePathTests
             Assembly.LoadFrom("file:plugin.dll"); // BAD: relative file name on Unix
             Assembly.Load("file:///C:/plugins/plugin.dll"); // BAD: Load takes an identity
         }
+
+        public void NonFullyQualifiedPathsAndIdentities()
+        {
+            Assembly.LoadFrom(@"\plugins\plugin.dll"); // BAD
+            Assembly.UnsafeLoadFrom(@"\plugins\unsafe.dll"); // BAD
+            Assembly.Load(@"C:\plugins\plugin.dll"); // BAD
+            Assembly.Load("/opt/plugins/plugin.dll"); // BAD
+#pragma warning disable 618
+            Assembly.LoadWithPartialName(@"C:\plugins\plugin.exe"); // BAD
+#pragma warning restore 618
+        }
     }
 
     class OtherLoader

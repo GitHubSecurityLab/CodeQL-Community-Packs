@@ -1,8 +1,8 @@
 /**
  * @name File-like assembly identity or relative assembly path
  * @description Passing a file-like name to an identity-based assembly loader may indicate a
- *              mistaken assumption about which assembly is loaded, while relative path-based
- *              loading resolves through the current directory.
+ *              mistaken assumption about which assembly is loaded, while a path that is not
+ *              fully qualified depends on the current directory or drive.
  * @kind problem
  * @problem.severity warning
  * @security-severity 7.3
@@ -40,9 +40,9 @@
 
 import csharp
 
-/** Holds if `path` is an absolute Windows, UNC or POSIX path. */
+/** Holds if `path` is an absolute Windows drive, UNC or POSIX path. */
 bindingset[path]
-predicate isAbsolutePath(string path) { path.regexpMatch("(?s)([A-Za-z]:[\\\\/]|[\\\\/]).*") }
+predicate isAbsolutePath(string path) { path.regexpMatch("(?s)([A-Za-z]:[\\\\/]|/|\\\\\\\\).*") }
 
 /** Holds if `path` is an absolute URI that a loader may treat as a codebase. */
 bindingset[path]
@@ -70,7 +70,7 @@ private predicate getAlertMessage(string name, string value, string message) {
   name = ["LoadFrom", "UnsafeLoadFrom"] and
   message =
     "Assembly '" + value + "' is loaded with " + name +
-      " from a relative path resolved against the current directory, which may be attacker-controlled."
+      " using a path that depends on the current directory or drive, which may be attacker-controlled."
 }
 
 /** Gets a constant string value that reaches `e`, either directly or through local data flow. */
@@ -90,13 +90,14 @@ where
   name = m.getName() and
   m.getParameter(0).getType() instanceof StringType and
   value = getAConstantValue(mc.getArgument(0)) and
-  not isAbsolutePath(value) and
   (
     // `Load` and `LoadWithPartialName` accept an assembly identity, not a file path.
     name = ["Load", "LoadWithPartialName"] and isAssemblyFileName(value)
     or
-    // `LoadFrom` and `UnsafeLoadFrom` resolve relative paths against the current directory.
-    name = ["LoadFrom", "UnsafeLoadFrom"] and not isAbsoluteUri(value)
+    // `LoadFrom` and `UnsafeLoadFrom` can depend on the current directory or drive.
+    name = ["LoadFrom", "UnsafeLoadFrom"] and
+    not isAbsolutePath(value) and
+    not isAbsoluteUri(value)
   ) and
   getAlertMessage(name, value, message)
 select mc, message

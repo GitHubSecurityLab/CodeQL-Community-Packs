@@ -10,8 +10,8 @@
     </p>
     <p>
       <code>Assembly.LoadFrom</code> and <code>Assembly.UnsafeLoadFrom</code> accept paths. A
-      relative path is resolved against the current directory, where an attacker with write access
-      may be able to plant an assembly.
+      relative path or a path rooted only on the current drive depends on the current directory or
+      drive. An attacker with write access to the chosen location may be able to plant an assembly.
     </p>
     <p>
       This query reports known constant values and does not establish whether an attacker controls
@@ -20,7 +20,9 @@
     </p>
     <p>
       Absolute URI-like strings are excluded from path-based reports. Some runtimes treat these
-      strings as file paths instead of URIs, so review them separately.
+      strings as file paths instead of URIs, so review them separately. Paths beginning with
+      <code>/</code> are excluded as absolute POSIX paths, although Windows can interpret them as
+      rooted only on the current drive.
     </p>
   </overview>
   <recommendation>
