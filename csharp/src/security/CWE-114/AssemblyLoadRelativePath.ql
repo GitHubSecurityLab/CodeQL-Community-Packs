@@ -77,16 +77,17 @@ private predicate getAlertMessage(string name, string value, string message) {
 string getAConstantValue(Expr e) {
   result = e.getValue() and e.getType() instanceof StringType
   or
-  exists(StringLiteral lit |
-    DataFlow::localExprFlow(lit, e) and
-    result = lit.getValue()
+  exists(Expr constant |
+    constant.getType() instanceof StringType and
+    DataFlow::localExprFlow(constant, e) and
+    result = constant.getValue()
   )
 }
 
 from MethodCall mc, Method m, string name, string value, string message
 where
   m = mc.getTarget() and
-  m.getDeclaringType().getABaseType*().hasFullyQualifiedName("System.Reflection", "Assembly") and
+  m.getDeclaringType().hasFullyQualifiedName("System.Reflection", "Assembly") and
   name = m.getName() and
   m.getParameter(0).getType() instanceof StringType and
   value = getAConstantValue(mc.getArgument(0)) and

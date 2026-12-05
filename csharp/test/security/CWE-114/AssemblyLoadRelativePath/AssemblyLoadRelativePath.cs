@@ -68,10 +68,31 @@ namespace AssemblyLoadRelativePathTests
             Assembly.LoadWithPartialName(@"C:\plugins\plugin.exe"); // BAD
 #pragma warning restore 618
         }
+
+        public void FoldedConstantsAndAssemblySubclasses()
+        {
+            string relative = "plugins/" + "folded.dll";
+            Assembly.LoadFrom(relative); // BAD
+            string identity = "folded" + ".dll";
+            Assembly.Load(identity); // BAD
+            string absolute = @"C:\plugins\" + "folded.dll";
+            Assembly.LoadFrom(absolute); // GOOD
+            string dynamicPath = "plugins/" + Environment.GetEnvironmentVariable("PLUGIN");
+            Assembly.LoadFrom(dynamicPath); // GOOD
+            InheritedAssembly.LoadFrom("inherited.dll"); // BAD
+            HiddenAssembly.LoadFrom("not-a-loader.dll"); // GOOD
+        }
     }
 
     class OtherLoader
     {
         public static void LoadFrom(string path) { }
+    }
+
+    class InheritedAssembly : Assembly { }
+
+    class HiddenAssembly : Assembly
+    {
+        public new static Assembly LoadFrom(string path) { return null; }
     }
 }
