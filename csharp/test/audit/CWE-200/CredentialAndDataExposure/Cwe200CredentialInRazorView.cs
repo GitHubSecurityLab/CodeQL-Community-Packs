@@ -129,6 +129,14 @@ namespace AspNetCoreGeneratedDocument
             __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper.InputTypeName = "hidden";
 
             __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper = new InputTagHelper();
+            __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper.InputTypeName = "text";
+            __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper.For = ModelExpressionProvider.CreateModelExpression(ViewData, __model => __model.Password); // $ Alert
+
+            __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper = new InputTagHelper();
+            __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper.InputTypeName = "password";
+            __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper.For = ModelExpressionProvider.CreateModelExpression(ViewData, __model => __model.Password);
+
+            __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper = new InputTagHelper();
             __Microsoft_AspNetCore_Mvc_TagHelpers_InputTagHelper.For = ModelExpressionProvider.CreateModelExpression(ViewData, __model => __model.Password);
         }
     }

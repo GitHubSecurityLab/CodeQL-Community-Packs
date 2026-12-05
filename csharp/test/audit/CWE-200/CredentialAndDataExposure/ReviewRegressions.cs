@@ -85,6 +85,12 @@ namespace ExposureReview
             var command = new SqlCommand("UPDATE Users SET Password = @Password WHERE Id = 1", null);
             command.Parameters.AddWithValue("@Password", password); // $ Alert
         }
+
+        public void PasswordPrefixCollisionOnlyInWhere(string password, string passwordHash)
+        {
+            var command = new SqlCommand("UPDATE Users SET PasswordHash = @PasswordHash WHERE Password = @Password", null);
+            command.Parameters.AddWithValue("@Password", password);
+        }
     }
 
     public class EntityWrapper

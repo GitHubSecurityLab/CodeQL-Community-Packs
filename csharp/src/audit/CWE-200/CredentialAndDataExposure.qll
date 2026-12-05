@@ -310,7 +310,7 @@ private predicate tagHelperCredentialForAssignment(ExprStmt s, string helper, Cr
 private predicate sameTagHelperInstance(Expr e1, Expr e2) {
   e1 = e2
   or
-  exists(AssignableRead r1, AssignableRead r2 |
+  exists(AssignableAccess r1, AssignableAccess r2 |
     e1 = r1 and
     e2 = r2 and
     r1.getTarget() = r2.getTarget()
@@ -363,10 +363,11 @@ private predicate inputTypeAssignmentForElement(ExprStmt s, Expr value) {
     helper = "InputTagHelper" and
     b.getStmt(i) = s and
     b.getStmt(j) = typeStmt and
-    j > i and
+    j != i and
     tagHelperInputTypeAssignment(typeStmt, instance, value) and
+    // The type and `For` may be assigned in either order, but must belong to the same allocation.
     not exists(int k, ExprStmt other |
-      k in [i + 1 .. j - 1] and
+      k in [i.minimum(j) + 1 .. i.maximum(j) - 1] and
       b.getStmt(k) = other and
       (
         tagHelperForAssignment(other, helper, instance) or
@@ -662,7 +663,11 @@ private predicate sqlStoredParameter(Expr sql, string parameter) {
       not exists(literal.getValue().regexpFind("(?is)\\bwhere\\b", 0, _)) and
       writeText = literal.getValue()
     ) and
-    writeText.toLowerCase().indexOf(parameter.toLowerCase()) >= 0
+    exists(string token |
+      token = parameter.regexpReplaceAll("^[@:?$]", "") and
+      token.regexpMatch("\\w+") and
+      writeText.regexpMatch("(?is).*[@:?$]" + token + "(?!\\w).*")
+    )
   )
 }
 
