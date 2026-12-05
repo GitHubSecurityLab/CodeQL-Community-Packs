@@ -42,13 +42,19 @@ private predicate isSecretType(Type t) {
 /** Holds if `m` looks like it protects (hashes, encrypts, masks, ...) its input. */
 private predicate isProtectingCallable(Callable m) {
   m.getName()
-      .regexpMatch("(?i).*(hash|crypt|protect|digest|derive|pbkdf|scrypt|argon|hmac|mask|tokeni[sz]e|redact).*")
+      .regexpMatch("(?i).*(hash|crypt|protect|digest|derive|pbkdf|scrypt|argon|hmac|mask|tokeni[sz]e|redact).*") and
+  not isRecoveringCallable(m)
+}
+
+private predicate isRecoveringCallable(Callable m) {
+  m.getName().regexpMatch("(?i).*(decrypt|unprotect).*")
 }
 
 /** Holds if `t` is a type that hashes or derives keys from its input. */
 private predicate isProtectingType(Type t) {
   t.getName()
-      .regexpMatch("(?i).*(hash|hmac|sha[0-9]*|md5|derive|pbkdf|bcrypt|scrypt|argon|crypt).*")
+      .regexpMatch("(?i).*(hash|hmac|sha[0-9]*|md5|derive|pbkdf|bcrypt|scrypt|argon|crypt).*") and
+  not t.getName().regexpMatch("(?i).*(decrypt|unprotect).*")
 }
 
 /** A node that protects sensitive data, so that taint is not propagated through it. */
@@ -164,7 +170,8 @@ private predicate razorCardNumberRender(Expr sink, CardNumberProperty p) {
         .hasFullyQualifiedName(["Microsoft.AspNetCore.Mvc", "System.Web.Mvc"], ["Rendering", "Html"]) and
     l = mc.getAnArgument() and
     p = l.getExpressionBody().(PropertyAccess).getTarget().getUnboundDeclaration() and
-    sink = mc
+    sink = mc and
+    not (name = "EditorFor" and isDataTypePassword(p))
   )
   or
   exists(ExprStmt s, string helper |
@@ -176,7 +183,9 @@ private predicate razorCardNumberRender(Expr sink, CardNumberProperty p) {
       l = a.getRightOperand().(Call).getAnArgument() and
       p = l.getExpressionBody().(PropertyAccess).getTarget().getUnboundDeclaration()
     ) and
-    sink = s.getExpr()
+    sink = s.getExpr() and
+    not isPasswordInputElement(s) and
+    not (not hasExplicitInputType(s) and isDataTypePassword(p))
   )
 }
 
@@ -191,14 +200,9 @@ private predicate propertyWrite(Expr e, Property p) {
 /* ------------------------------------------------------------------------- */
 /* CWE-523: credentials submitted by an HTML form over plain HTTP             */
 /* ------------------------------------------------------------------------- */
-/** Gets the first opening form's attributes from a literal. */
-private string formAttributes(StringLiteral form) {
-  result = form.getValue().regexpCapture("(?is)(?:(?!<form\\b).)*<form\\b([^>]*)>.*", 1)
-}
-
-/** Holds if a password input is emitted inside this form on the same response. */
-private predicate formContainsPassword(StringLiteral form) {
-  exists(MethodCall first, BasicBlock block, int start, string html, string body |
+/** Gets each form's attributes and body emitted on the same response. */
+private predicate emittedForm(StringLiteral form, string attributes, string body) {
+  exists(MethodCall first, BasicBlock block, int start, string html, string opening, int offset |
     first.getArgument(0) = form and
     clientResponseWrite(form) and
     block.getNode(start) = first.getControlFlowNode() and
@@ -212,32 +216,54 @@ private predicate formContainsPassword(StringLiteral form) {
       |
         text.getValue(), "" order by i
       ) and
-    body = html.regexpCapture("(?is)(?:(?!<form\\b).)*<form\\b[^>]*>((?:(?!</?form\\b).)*).*", 1) and
-    body.regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
+    opening = form.getValue().regexpFind("(?is)<form\\b[^>]*>", _, offset) and
+    attributes = opening.regexpCapture("(?is)<form\\b([^>]*)>", 1) and
+    body =
+      html.substring(offset + opening.length(), html.length())
+          .regexpCapture("(?is)((?:(?!</?form\\b).)*).*", 1)
   )
+}
+
+bindingset[attributes]
+private predicate formUsesGet(string attributes) {
+  attributes.regexpMatch("(?is).*\\bmethod\\s*=\\s*['\"]?get\\b.*")
+  or
+  not attributes.regexpMatch("(?is).*\\bmethod\\s*=.*")
 }
 
 /** A string literal opening an HTML form whose `action` is an `http://` URL. */
 private class HttpFormLiteral extends StringLiteral {
-  HttpFormLiteral() { formAttributes(this).regexpMatch("(?is).*\\baction\\s*=\\s*['\"]?http://.*") }
+  HttpFormLiteral() {
+    this.getValue().regexpMatch("(?is).*<form\\b[^>]*\\baction\\s*=\\s*['\"]?http://.*")
+  }
 }
 
 /** A string literal opening a form that submits fields through the URL. */
 private class GetFormLiteral extends StringLiteral {
   GetFormLiteral() {
-    exists(string attributes | attributes = formAttributes(this) |
-      attributes.regexpMatch("(?is).*\\bmethod\\s*=\\s*['\"]?get\\b.*")
-      or
-      not attributes.regexpMatch("(?is).*\\bmethod\\s*=.*")
+    exists(string attributes, string body |
+      emittedForm(this, attributes, body) and formUsesGet(attributes)
     )
   }
 }
 
 /** Holds if `form` is an HTML login form that posts credentials over unencrypted HTTP. */
-predicate credentialFormOverHttp(HttpFormLiteral form) { formContainsPassword(form) }
+predicate credentialFormOverHttp(HttpFormLiteral form) {
+  exists(string attributes, string body |
+    emittedForm(form, attributes, body) and
+    attributes.regexpMatch("(?is).*\\baction\\s*=\\s*['\"]?http://.*") and
+    body.regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
+  )
+}
 
 /** Holds if `form` submits a password field using the GET method. */
-private predicate credentialFormOverGet(GetFormLiteral form) { formContainsPassword(form) }
+private predicate credentialFormOverGet(GetFormLiteral form) {
+  exists(string attributes, string body |
+    emittedForm(form, attributes, body) and
+    formUsesGet(attributes) and
+    body.regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
+  )
+}
 
 /* ------------------------------------------------------------------------- */
 /* CWE-200: stored credentials rendered into a web response                  */
@@ -247,8 +273,6 @@ private predicate isDataTypePassword(Property p) {
   exists(Attribute a | a = p.getAnAttribute() |
     a.getType().hasName("DataTypeAttribute") and
     a.getArgument(_).(MemberConstantAccess).getTarget().hasName("Password")
-    or
-    a.getType().hasName("PasswordPropertyTextAttribute")
   )
 }
 
@@ -429,12 +453,43 @@ private predicate webFormsControlTextWrite(Expr rhs, PropertyAccess pa) {
 
 /** Holds if the control accessed by `pa` is put into password mode, so its text is never rendered. */
 private predicate isPasswordModeControl(PropertyAccess pa) {
-  exists(Field f, AssignExpr mode, PropertyAccess modeAccess |
-    f = pa.getQualifier().(FieldAccess).getTarget() and
+  exists(AssignExpr mode, PropertyAccess modeAccess |
     modeAccess = mode.getLeftOperand() and
     modeAccess.getTarget().hasName("TextMode") and
-    modeAccess.getQualifier().(FieldAccess).getTarget() = f and
-    mode.getRightOperand().(MemberConstantAccess).getTarget().hasName("Password")
+    sameControl(modeAccess.getQualifier(), pa.getQualifier()) and
+    mode.getRightOperand().(MemberConstantAccess).getTarget().hasName("Password") and
+    (
+      mode.getControlFlowNode().dominates(pa.getControlFlowNode())
+      or
+      mode.getEnclosingCallable().hasName("Page_Init") and
+      pa.getEnclosingCallable().hasName("Page_Load") and
+      mode.getControlFlowNode().postDominates(mode.getEnclosingCallable().getEntryPoint())
+    ) and
+    not exists(AssignExpr reset, PropertyAccess resetAccess |
+      resetAccess = reset.getLeftOperand() and
+      resetAccess.getTarget().hasName("TextMode") and
+      sameControl(resetAccess.getQualifier(), pa.getQualifier()) and
+      reset != mode and
+      (
+        mode.getEnclosingCallable() != pa.getEnclosingCallable()
+        or
+        mode.getControlFlowNode().getASuccessor+() = reset.getControlFlowNode()
+      ) and
+      reset.getControlFlowNode().getASuccessor+() = pa.getControlFlowNode()
+    )
+  )
+}
+
+private predicate sameControl(Expr first, Expr second) {
+  sameEntity(first, second)
+  or
+  exists(FieldAccess a, FieldAccess b |
+    a = first and
+    b = second and
+    a.getTarget() = b.getTarget() and
+    a.getQualifier() instanceof ThisAccess and
+    b.getQualifier() instanceof ThisAccess and
+    a.getEnclosingCallable().getDeclaringType() = b.getEnclosingCallable().getDeclaringType()
   )
 }
 
@@ -460,8 +515,7 @@ private module CredentialToWebControlFlow = TaintTracking::Global<CredentialToWe
 private predicate efPersistArgument(Expr arg) {
   exists(MethodCall mc, Method m |
     m = mc.getTarget().getUnboundDeclaration() and
-    m.getUndecoratedName() =
-      ["Add", "AddAsync", "Update", "Attach", "AddRange", "UpdateRange", "AttachRange"] and
+    m.getUndecoratedName() = ["Add", "AddAsync", "Update", "AddRange", "UpdateRange"] and
     m.getDeclaringType()
         .getABaseType*()
         .getUnboundDeclaration()
@@ -587,8 +641,28 @@ private predicate sqlPasswordParameterValue(Expr e) {
     isCredentialName(name.getValue().regexpReplaceAll("^[@:?$]", "")) and
     exists(Expr sql |
       isSqlWrite(sql) and
-      sqlCommandForParameterCollection(collection, sql)
+      sqlCommandForParameterCollection(collection, sql) and
+      sqlStoredParameter(sql, name.getValue())
     )
+  )
+}
+
+/** Holds if the parameter occurs in the write portion, not just a WHERE predicate. */
+bindingset[parameter]
+private predicate sqlStoredParameter(Expr sql, string parameter) {
+  exists(StringLiteral literal, string writeText |
+    TaintTracking::localExprTaint(literal, sql) and
+    literal.getValue().regexpMatch("(?is)\\s*(insert|update|merge)\\b.*") and
+    (
+      exists(int offset |
+        exists(literal.getValue().regexpFind("(?is)\\bwhere\\b", 0, offset)) and
+        writeText = literal.getValue().substring(0, offset)
+      )
+      or
+      not exists(literal.getValue().regexpFind("(?is)\\bwhere\\b", 0, _)) and
+      writeText = literal.getValue()
+    ) and
+    writeText.toLowerCase().indexOf(parameter.toLowerCase()) >= 0
   )
 }
 
@@ -696,7 +770,9 @@ private module PlaintextCredentialFileConfig implements DataFlow::ConfigSig {
 
   predicate isSink(DataFlow::Node sink) { connectionPasswordValue(sink.asExpr()) }
 
-  predicate isBarrier(DataFlow::Node node) { isProtectionBarrier(node) }
+  predicate isBarrier(DataFlow::Node node) {
+    isProtectionBarrier(node) or isRecoveringCallable(node.asExpr().(Call).getTarget())
+  }
 }
 
 private module PlaintextCredentialFileFlow = TaintTracking::Global<PlaintextCredentialFileConfig>;
@@ -955,10 +1031,7 @@ private predicate htmlCommentCredentialWrite(Expr write, Expr source) {
 private predicate enablesSensitiveDataLogging(MethodCall call) {
   call.getTarget().hasName("EnableSensitiveDataLogging") and
   call.getTarget().getDeclaringType().getNamespace().getFullName() = "Microsoft.EntityFrameworkCore" and
-  not exists(BoolLiteral disabled |
-    disabled = call.getArgument(0) and
-    disabled.getValue() = "false"
-  )
+  not call.getArgument(0).getValue() = "false"
 }
 
 /** Holds if `call` hashes data with MD5. */
@@ -1003,7 +1076,7 @@ private module WeakPasswordHashConfig implements DataFlow::ConfigSig {
   }
 }
 
-private module WeakPasswordHashFlow = DataFlow::Global<WeakPasswordHashConfig>;
+private module WeakPasswordHashFlow = TaintTracking::Global<WeakPasswordHashConfig>;
 
 /** A string literal for a connection string that embeds a non-empty `Password` or `Pwd` value. */
 private class PasswordConnectionString extends StringLiteral {
@@ -1420,9 +1493,27 @@ private predicate protectsPersistedPassword(Expr value) {
 
 /** Holds if `first` and `second` refer to the same local, parameter, or field. */
 private predicate sameEntity(Expr first, Expr second) {
-  exists(AssignableRead firstRead, AssignableRead secondRead |
+  first = second
+  or
+  first instanceof ThisAccess and
+  second instanceof ThisAccess and
+  first.getEnclosingCallable() = second.getEnclosingCallable()
+  or
+  exists(DataFlow::Node origin |
+    (exists(origin.asParameter()) or origin.asExpr() instanceof ObjectCreation) and
+    DataFlow::localFlow(origin, DataFlow::exprNode(first)) and
+    DataFlow::localFlow(origin, DataFlow::exprNode(second))
+  )
+  or
+  exists(AssignableRead firstRead, AssignableRead secondRead, Member member |
     firstRead = first and
     secondRead = second and
-    firstRead.getTarget().getUnboundDeclaration() = secondRead.getTarget().getUnboundDeclaration()
+    member = firstRead.getTarget().getUnboundDeclaration() and
+    member = secondRead.getTarget().getUnboundDeclaration() and
+    (
+      sameEntity(first.(QualifiableExpr).getQualifier(), second.(QualifiableExpr).getQualifier())
+      or
+      member.isStatic()
+    )
   )
 }

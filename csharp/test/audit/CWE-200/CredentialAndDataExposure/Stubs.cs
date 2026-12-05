@@ -84,6 +84,7 @@ namespace Microsoft.EntityFrameworkCore
     {
         public virtual object Add<TEntity>(TEntity entity) where TEntity : class { return null; }
         public virtual object Update<TEntity>(TEntity entity) where TEntity : class { return null; }
+        public virtual object Attach<TEntity>(TEntity entity) where TEntity : class { return null; }
         public virtual int SaveChanges() { return 0; }
         public virtual System.Threading.Tasks.Task<int> SaveChangesAsync() { return null; }
     }
@@ -145,6 +146,11 @@ namespace Microsoft.AspNetCore.Mvc.Rendering
 
     public static class HtmlHelperDisplayExtensions
     {
+        public static Microsoft.AspNetCore.Html.IHtmlContent EditorFor<TModel, TResult>(
+            this IHtmlHelper<TModel> htmlHelper,
+            System.Linq.Expressions.Expression<System.Func<TModel, TResult>> expression)
+        { return null; }
+
         public static Microsoft.AspNetCore.Html.IHtmlContent DisplayFor<TModel, TResult>(
             this IHtmlHelper<TModel> htmlHelper,
             System.Linq.Expressions.Expression<System.Func<TModel, TResult>> expression)

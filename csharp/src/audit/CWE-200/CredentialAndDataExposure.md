@@ -13,7 +13,7 @@ transmitted, rendered, logged or stored. This query reports several patterns tha
 | CWE-598 | Generated HTML containing a password input in a form submitted with `method="get"`. |
 | CWE-200 | A stored credential written to the `Text`/`Value` of a Web Forms control that is not in password mode. |
 | CWE-200 | A Razor view that renders a credential or payment-card property with `@Model.Password`, `Html.DisplayFor`, `Html.TextBoxFor`, `Html.EditorFor` or `<input asp-for="Password">` without `type="password"`. |
-| CWE-256 | A model-bound entity whose password property is persisted through Entity Framework (`Add`/`Update`/`Attach`) without first being replaced, for example by a hash. |
+| CWE-256 | A model-bound entity whose password property is persisted through Entity Framework (`Add`/`Update`) without first being replaced, for example by a hash. |
 | CWE-256 | A plaintext password (or a hard-coded literal) bound to the password parameter of an `INSERT`/`UPDATE` command. |
 | CWE-256 | A connection password read from a plaintext file (`File.ReadAll*` and similar) and used in a connection string or `NetworkCredential`. |
 | CWE-256, CWE-315 | A password that is only Base64- or otherwise reversibly encoded before being stored in a database, file or cookie. |
@@ -26,8 +26,8 @@ transmitted, rendered, logged or stored. This query reports several patterns tha
 | CWE-319 | A password sent over a raw `TcpClient`/`NetworkStream` (directly or through a `StreamWriter`/`BinaryWriter`) or `Socket.Send` without TLS (`SslStream`). |
 | CWE-916 | A password hashed using MD5. |
 
-HTML form matching follows literal writes to the same response within a basic block,
-stopping at the next form boundary. An omitted form method defaults to GET.
+HTML form matching examines each form in literal writes to the same response within a
+basic block, stopping at the next form boundary. An omitted form method defaults to GET.
 
 ## Recommendation
 
@@ -89,6 +89,10 @@ Entity Framework protection suppression requires a protecting assignment that do
 the persistence operation with no intervening password write. Separate protective assignments
 on different branches are conservatively reported. Copying another object's password does
 not establish that the value is protected.
+
+SQL parameter matching distinguishes the write portion from a trailing `WHERE` predicate
+using literal SQL text, not a complete SQL parser. Dynamically assembled or complex SQL
+can require manual review. Attaching an entity without marking changes is not a storage sink.
 
 The query does not infer that an ASP.NET application lacks HTTPS enforcement based only on
 missing middleware, since TLS may be enforced by a reverse proxy or hosting platform. It does not
