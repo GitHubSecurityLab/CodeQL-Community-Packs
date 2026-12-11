@@ -61,8 +61,9 @@ XmlReader reader = XmlReader.Create(stream, settings); // GOOD
 
 <section title="Known limitations">
 <p>
-The query uses the last assignment of each property before the parser is created or used, when the assignments are
-ordered in control flow. It does not tell apart assignments on branches that exclude each other. An
+The query uses assignments that can reach the parser's creation or use without another write to the same property
+or recreation of the object. Writes to either DTD property overwrite the DTD configuration. It does not tell apart
+assignments on branches that exclude each other. An
 <code>XmlTextReader</code> is only reported when its <code>Read</code> or <code>ReadAsync</code> method is called
 in the method that creates it.
 </p>

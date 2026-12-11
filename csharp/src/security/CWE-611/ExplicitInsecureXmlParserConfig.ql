@@ -24,6 +24,7 @@ predicate isUnrestrictedResolver(Expr e) {
     not value instanceof Cast and
     not value instanceof ConditionalExpr and
     not value instanceof NullLiteral and
+    not value instanceof DefaultValueExpr and
     not value.getType().(RefType).hasFullyQualifiedName("System.Xml", "XmlSecureResolver") and
     value.getType().(RefType).getABaseType*().hasFullyQualifiedName("System.Xml", "XmlResolver")
   )
@@ -39,9 +40,10 @@ predicate isDtdParse(Expr e) {
 }
 
 private predicate isBoolValue(Expr e, boolean b) {
-  exists(BoolLiteral value |
+  exists(Expr value |
     DataFlow::localExprFlow(value, e) and
-    value.getBoolValue() = b
+    value.getType() instanceof BoolType and
+    value.getValue() = b.toString()
   )
 }
 
@@ -108,92 +110,35 @@ private predicate writesDtdProperty(XmlParserConfigCreation create, AssignExpr w
   writesProperty(create, ["DtdProcessing", "ProhibitDtd"], write)
 }
 
-/** A path between blocks that does not cross a block containing a new creation. */
-private predicate blocksBeforeRecreation(
-  XmlParserConfigCreation create, BasicBlock first, BasicBlock last
+/** Holds if `write` changes the resolver or the combined DTD configuration. */
+private predicate writesConfigProperty(XmlParserConfigCreation create, string prop, AssignExpr write) {
+  prop = "XmlResolver" and writesProperty(create, prop, write)
+  or
+  prop = "DtdProcessing" and writesDtdProperty(create, write)
+}
+
+/** A node reached by a property value before it is overwritten or the object is recreated. */
+private ControlFlowNode valueReaches(
+  XmlParserConfigCreation create, string prop, ControlFlowElement write
 ) {
-  first.getEnclosingCallable() = create.getEnclosingCallable() and
   (
-    last = first.getASuccessor()
+    writesConfigProperty(create, prop, write)
     or
-    exists(BasicBlock next |
-      next = first.getASuccessor() and
-      next != create.getBasicBlock() and
-      blocksBeforeRecreation(create, next, last)
-    )
-  )
-}
-
-/** Holds if `end` is reachable from `start` without a new instance being created. */
-pragma[inline]
-private predicate beforeRecreation(
-  XmlParserConfigCreation create, ControlFlowElement start, ControlFlowElement end
-) {
-  exists(BasicBlock first, BasicBlock last, int i, int j |
-    first.getNode(i) = start.getControlFlowNode() and
-    last.getNode(j) = end.getControlFlowNode() and
-    (
-      first = last and
-      i < j and
-      not exists(int k | first.getNode(k) = create.getControlFlowNode() and i < k and k <= j)
-      or
-      blocksBeforeRecreation(create, first, last) and
-      not exists(int k | first.getNode(k) = create.getControlFlowNode() and i < k) and
-      not exists(int k | last.getNode(k) = create.getControlFlowNode() and k <= j)
-    )
-  )
-}
-
-/** A path between blocks that does not cross a new creation or the observation point. */
-private predicate blocksBeforeObservation(
-  XmlParserConfigCreation create, BasicBlock first, BasicBlock last, BasicBlock observation
-) {
-  first.getEnclosingCallable() = create.getEnclosingCallable() and
+    prop = "DtdProcessing" and write = create
+  ) and
   (
-    last = first.getASuccessor()
+    result = write.getControlFlowNode().getASuccessor()
     or
-    exists(BasicBlock next |
-      next = first.getASuccessor() and
-      next != create.getBasicBlock() and
-      next != observation and
-      blocksBeforeObservation(create, next, last, observation)
+    exists(ControlFlowNode previous |
+      previous = valueReaches(create, prop, write) and
+      previous != create.getControlFlowNode() and
+      not exists(AssignExpr later |
+        writesConfigProperty(create, prop, later) and
+        previous = later.getControlFlowNode()
+      ) and
+      result = previous.getASuccessor()
     )
   )
-}
-
-/** Holds if `later` is reachable after `write` without crossing a creation or `end`. */
-private predicate beforeObservation(
-  XmlParserConfigCreation create, ControlFlowElement write, ControlFlowElement later,
-  ControlFlowElement end
-) {
-  exists(BasicBlock first, BasicBlock last, BasicBlock observation, int i, int j, int o |
-    first.getNode(i) = write.getControlFlowNode() and
-    last.getNode(j) = later.getControlFlowNode() and
-    observation.getNode(o) = end.getControlFlowNode() and
-    (
-      first = last and
-      i < j and
-      not exists(int k | first.getNode(k) = create.getControlFlowNode() and i < k and k <= j) and
-      not (first = observation and i < o and o <= j)
-      or
-      blocksBeforeObservation(create, first, last, observation) and
-      not exists(int k | first.getNode(k) = create.getControlFlowNode() and i < k) and
-      not exists(int k | last.getNode(k) = create.getControlFlowNode() and k <= j) and
-      not (first = observation and i < o) and
-      not (last = observation and o <= j)
-    )
-  )
-}
-
-/** Holds when `later` occurs between `write` and the observed configuration. */
-private predicate followsWrite(
-  XmlParserConfigCreation create, AssignExpr write, AssignExpr later, ControlFlowElement end
-) {
-  writesProperty(create, _, write) and
-  writesProperty(create, _, later) and
-  write != later and
-  beforeObservation(create, write, later, end) and
-  beforeRecreation(create, later, end)
 }
 
 /**
@@ -202,12 +147,8 @@ private predicate followsWrite(
  */
 Expr getAValueForProp(XmlParserConfigCreation create, string prop, ControlFlowElement end) {
   exists(AssignExpr write |
-    writesProperty(create, prop, write) and
-    beforeRecreation(create, write, end) and
-    not exists(AssignExpr later |
-      writesProperty(create, prop, later) and
-      followsWrite(create, write, later, end)
-    ) and
+    prop = "XmlResolver" and
+    valueReaches(create, prop, write) = end.getControlFlowNode() and
     result = write.getRightOperand()
   )
 }
@@ -218,12 +159,7 @@ Expr getAValueForProp(XmlParserConfigCreation create, string prop, ControlFlowEl
  */
 Expr getAValueForDtdProp(XmlParserConfigCreation create, ControlFlowElement end) {
   exists(AssignExpr write |
-    writesDtdProperty(create, write) and
-    beforeRecreation(create, write, end) and
-    not exists(AssignExpr later |
-      writesDtdProperty(create, later) and
-      followsWrite(create, write, later, end)
-    ) and
+    valueReaches(create, "DtdProcessing", write) = end.getControlFlowNode() and
     result = write.getRightOperand()
   )
 }
@@ -317,11 +253,12 @@ where
     resolver = getAValueForProp(parser, "XmlResolver", read) and
     isUnrestrictedResolver(resolver) and
     (
-      not isDtdDisabled(getAValueForDtdProp(parser, read))
+      valueReaches(parser, "DtdProcessing", parser) = read.getControlFlowNode()
       or
-      isDtdEnabled(getAValueForDtdProp(parser, read))
-      or
-      isDtdUnknown(getAValueForDtdProp(parser, read))
+      exists(Expr dtd |
+        dtd = getAValueForDtdProp(parser, read) and
+        (not isDtdDisabled(dtd) or isDtdEnabled(dtd) or isDtdUnknown(dtd))
+      )
     ) and
     kind = "XmlTextReader with DTD processing enabled"
   )

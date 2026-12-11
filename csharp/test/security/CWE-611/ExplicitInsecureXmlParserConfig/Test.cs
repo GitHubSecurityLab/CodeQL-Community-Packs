@@ -525,4 +525,102 @@ public class AdditionalCases
         safeSecond.ProhibitDtd = choice ? !false : true;
         safeSecond.Read();
     }
+
+    public void ConditionalSecurityResets(Stream input, bool harden)
+    {
+        var resolverSettings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Parse,
+            XmlResolver = new XmlUrlResolver()
+        };
+        if (harden)
+            resolverSettings.XmlResolver = null;
+        XmlReader.Create(input, resolverSettings); // BAD
+
+        var dtdSettings = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Parse,
+            XmlResolver = new XmlUrlResolver()
+        };
+        if (harden)
+            dtdSettings.DtdProcessing = DtdProcessing.Prohibit;
+        XmlReader.Create(input, dtdSettings); // BAD
+
+        var textReader = new XmlTextReader(input); // BAD
+        textReader.XmlResolver = new XmlUrlResolver();
+        if (harden)
+            textReader.ProhibitDtd = true;
+        textReader.Read();
+    }
+
+    public void DefaultResolvers(Stream input)
+    {
+        var typed = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Parse,
+            XmlResolver = default(XmlResolver)
+        };
+        XmlReader.Create(input, typed); // GOOD
+        var inferred = new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Parse,
+            XmlResolver = default
+        };
+        XmlReader.Create(input, inferred); // GOOD
+        XmlResolver alias = default(XmlResolver);
+        inferred.XmlResolver = alias;
+        XmlReader.Create(input, inferred); // GOOD
+    }
+
+    public void ConstantProhibitDtd(Stream input)
+    {
+        var settings = new XmlReaderSettings
+        {
+            ProhibitDtd = !true,
+            XmlResolver = new XmlUrlResolver()
+        };
+        XmlReader.Create(input, settings); // BAD
+
+        bool disabled = !false;
+        var safeSettings = new XmlReaderSettings
+        {
+            ProhibitDtd = disabled,
+            XmlResolver = new XmlUrlResolver()
+        };
+        XmlReader.Create(input, safeSettings); // GOOD
+
+        var textReader = new XmlTextReader(input); // GOOD
+        textReader.XmlResolver = new XmlUrlResolver();
+        textReader.ProhibitDtd = !false;
+        textReader.Read();
+
+        var unsafeReader = new XmlTextReader(input); // BAD
+        unsafeReader.XmlResolver = new XmlUrlResolver();
+        unsafeReader.ProhibitDtd = !true;
+        unsafeReader.Read();
+    }
+
+    public void ConditionalTextReaderResets(Stream input, bool harden)
+    {
+        var resolverReader = new XmlTextReader(input); // BAD
+        resolverReader.XmlResolver = new XmlUrlResolver();
+        if (harden)
+            resolverReader.XmlResolver = null;
+        resolverReader.Read();
+
+        var dtdReader = new XmlTextReader(input); // BAD
+        dtdReader.XmlResolver = new XmlUrlResolver();
+        dtdReader.DtdProcessing = DtdProcessing.Parse;
+        if (harden)
+            dtdReader.DtdProcessing = DtdProcessing.Prohibit;
+        dtdReader.Read();
+
+        var safeReader = new XmlTextReader(input); // GOOD
+        safeReader.XmlResolver = new XmlUrlResolver();
+        if (harden)
+            safeReader.ProhibitDtd = true;
+        else
+            safeReader.DtdProcessing = DtdProcessing.Ignore;
+        safeReader.Read();
+    }
 }
