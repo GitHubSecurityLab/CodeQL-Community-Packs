@@ -623,4 +623,51 @@ public class AdditionalCases
             safeReader.DtdProcessing = DtdProcessing.Ignore;
         safeReader.Read();
     }
+
+    public void DefaultDtdValues(Stream input, bool choice)
+    {
+        var typed = new XmlTextReader(input); // GOOD
+        typed.XmlResolver = new XmlUrlResolver();
+        typed.DtdProcessing = default(DtdProcessing);
+        typed.Read();
+
+        var inferred = new XmlTextReader(input); // GOOD
+        inferred.XmlResolver = new XmlUrlResolver();
+        inferred.DtdProcessing = default;
+        inferred.Read();
+
+        DtdProcessing alias = default(DtdProcessing);
+        var aliased = new XmlTextReader(input); // GOOD
+        aliased.XmlResolver = new XmlUrlResolver();
+        aliased.DtdProcessing = alias;
+        aliased.Read();
+
+        var safeMixed = new XmlTextReader(input); // GOOD
+        safeMixed.XmlResolver = new XmlUrlResolver();
+        safeMixed.DtdProcessing = choice ? DtdProcessing.Ignore : default(DtdProcessing);
+        safeMixed.Read();
+
+        var unsafeMixed = new XmlTextReader(input); // BAD
+        unsafeMixed.XmlResolver = new XmlUrlResolver();
+        unsafeMixed.DtdProcessing = choice ? DtdProcessing.Parse : default(DtdProcessing);
+        unsafeMixed.Read();
+    }
+
+    public void ConditionalDtdExpressions(Stream input, bool choice, bool flag)
+    {
+        var first = new XmlTextReader(input); // BAD
+        first.XmlResolver = new XmlUrlResolver();
+        first.ProhibitDtd = choice ? true : flag && choice;
+        first.Read();
+
+        var second = new XmlTextReader(input); // BAD
+        second.XmlResolver = new XmlUrlResolver();
+        second.ProhibitDtd = choice ? flag && choice : true;
+        second.Read();
+
+        var safe = new XmlTextReader(input); // GOOD
+        safe.XmlResolver = new XmlUrlResolver();
+        safe.ProhibitDtd = choice ? true : !false;
+        safe.Read();
+    }
 }

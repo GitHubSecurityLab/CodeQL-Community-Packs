@@ -58,17 +58,12 @@ private predicate isDtdUnknown(Expr e) {
       or
       value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
     ) and
-    (
-      value instanceof ParameterAccess
-      or
-      value instanceof MethodCall
-      or
-      value instanceof PropertyAccess
-      or
-      value instanceof FieldAccess and not value.(FieldAccess).getTarget() instanceof EnumConstant
-      or
-      value instanceof LogicalNotExpr and not value.hasValue()
-    )
+    not value.hasValue() and
+    not value instanceof LocalVariableAccess and
+    not value instanceof Cast and
+    not value instanceof ConditionalExpr and
+    not value instanceof DefaultValueExpr and
+    not value.(FieldAccess).getTarget() instanceof EnumConstant
   )
 }
 
@@ -77,6 +72,11 @@ predicate isDtdDisabled(Expr e) {
   exists(FieldAccess value |
     DataFlow::localExprFlow(value, e) and
     value.getTarget().(EnumConstant).hasName(["Prohibit", "Ignore"]) and
+    value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
+  )
+  or
+  exists(DefaultValueExpr value |
+    DataFlow::localExprFlow(value, e) and
     value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
   )
   or
