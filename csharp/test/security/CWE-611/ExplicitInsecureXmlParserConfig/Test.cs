@@ -747,4 +747,76 @@ public class AdditionalCases
         nullableNumericReader.DtdProcessing = (DtdProcessing?)nullableNumeric ?? DtdProcessing.Ignore;
         nullableNumericReader.Read();
     }
+
+    public void CoalescingFallbackReachability(Stream input, bool choice, DtdProcessing? unknown)
+    {
+        DtdProcessing? safe = DtdProcessing.Prohibit;
+        var settings = new XmlReaderSettings { XmlResolver = new XmlUrlResolver() };
+        settings.DtdProcessing = safe ?? DtdProcessing.Parse;
+        XmlReader.Create(input, settings); // GOOD
+
+        var textReader = new XmlTextReader(input); // GOOD
+        textReader.XmlResolver = new XmlUrlResolver();
+        textReader.DtdProcessing = safe ?? DtdProcessing.Parse;
+        textReader.Read();
+
+        DtdProcessing? maybe = choice ? DtdProcessing.Prohibit : (DtdProcessing?)null;
+        var maybeReader = new XmlTextReader(input); // BAD
+        maybeReader.XmlResolver = new XmlUrlResolver();
+        maybeReader.DtdProcessing = maybe ?? DtdProcessing.Parse;
+        maybeReader.Read();
+
+        var unknownReader = new XmlTextReader(input); // BAD
+        unknownReader.XmlResolver = new XmlUrlResolver();
+        unknownReader.DtdProcessing = unknown ?? DtdProcessing.Parse;
+        unknownReader.Read();
+
+        bool? safeBool = true;
+        var boolReader = new XmlTextReader(input); // GOOD
+        boolReader.XmlResolver = new XmlUrlResolver();
+        boolReader.ProhibitDtd = safeBool ?? false;
+        boolReader.Read();
+
+        DtdProcessing? changed = DtdProcessing.Prohibit;
+        if (choice) changed = null;
+        var changedReader = new XmlTextReader(input); // BAD
+        changedReader.XmlResolver = new XmlUrlResolver();
+        changedReader.DtdProcessing = changed ?? DtdProcessing.Parse;
+        changedReader.Read();
+
+        var suppressedReader = new XmlTextReader(input); // BAD
+        suppressedReader.XmlResolver = new XmlUrlResolver();
+        suppressedReader.DtdProcessing = unknown! ?? DtdProcessing.Parse;
+        suppressedReader.Read();
+
+        DtdProcessing? missing = null;
+        var nestedReader = new XmlTextReader(input); // GOOD
+        nestedReader.XmlResolver = new XmlUrlResolver();
+        nestedReader.DtdProcessing = missing ?? (safe ?? DtdProcessing.Parse);
+        nestedReader.Read();
+
+        DtdProcessing? parse = DtdProcessing.Parse;
+        var parseReader = new XmlTextReader(input); // BAD
+        parseReader.XmlResolver = new XmlUrlResolver();
+        parseReader.DtdProcessing = parse ?? DtdProcessing.Prohibit;
+        parseReader.Read();
+
+        DtdProcessing? alias = safe;
+        DtdProcessing? secondAlias = alias;
+        var aliasReader = new XmlTextReader(input); // GOOD
+        aliasReader.XmlResolver = new XmlUrlResolver();
+        aliasReader.DtdProcessing = secondAlias ?? DtdProcessing.Parse;
+        aliasReader.Read();
+
+        DtdProcessing? maybeAlias = maybe;
+        var maybeAliasReader = new XmlTextReader(input); // BAD
+        maybeAliasReader.XmlResolver = new XmlUrlResolver();
+        maybeAliasReader.DtdProcessing = maybeAlias ?? DtdProcessing.Parse;
+        maybeAliasReader.Read();
+
+        var failedAsReader = new XmlTextReader(input); // BAD
+        failedAsReader.XmlResolver = new XmlUrlResolver();
+        failedAsReader.DtdProcessing = ((object)1 as DtdProcessing?) ?? DtdProcessing.Parse;
+        failedAsReader.Read();
+    }
 }

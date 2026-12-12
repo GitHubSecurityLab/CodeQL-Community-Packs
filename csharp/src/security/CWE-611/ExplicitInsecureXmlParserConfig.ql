@@ -15,6 +15,7 @@
  */
 
 import csharp
+import semmle.code.csharp.dataflow.SSA
 
 /** Holds if `e` is a value for `XmlResolver` that does not restrict external entity resolution. */
 predicate isUnrestrictedResolver(Expr e) {
@@ -30,14 +31,63 @@ predicate isUnrestrictedResolver(Expr e) {
   )
 }
 
-/** Holds if `value` can contribute to a DTD configuration expression `e`. */
-private predicate dtdValueFlow(Expr value, Expr e) {
-  DataFlow::localExprFlow(value, e)
+/** Holds if `e` is a non-nullable value expression, possibly lifted to a nullable type. */
+private predicate nonNullValue(Expr e) {
+  e.getType() instanceof ValueType and
+  not e.getType() instanceof NullableType and
+  not e instanceof SuppressNullableWarningExpr
+  or
+  not e instanceof AsExpr and
+  e.getType().(NullableType).getUnderlyingType() = e.(Cast).getExpr().getType() and
+  nonNullValue(e.(Cast).getExpr())
+}
+
+/** Relates a local read to expressions assigned to its SSA definitions. */
+private predicate nonNullOriginStep(Expr read, Expr value) {
+  exists(SsaDefinition def |
+    def.getARead() = read and
+    value = def.getAnUltimateDefinition().(SsaExplicitWrite).getValue()
+  )
+}
+
+/** Holds if the value of `e` is known to be non-null. */
+private predicate definitelyNonNull(Expr e) {
+  exists(Expr value | nonNullOriginStep*(e, value) and nonNullValue(value)) and
+  not exists(Expr read |
+    nonNullOriginStep*(e, read) and
+    not nonNullValue(read) and
+    (
+      not exists(SsaDefinition def | def.getARead() = read)
+      or
+      exists(SsaDefinition def |
+        def.getARead() = read and
+        not forex(SsaDefinition origin | origin = def.getAnUltimateDefinition() |
+          exists(origin.(SsaExplicitWrite).getValue())
+        )
+      )
+    )
+  )
+}
+
+/** A local flow step that respects coalescing fallback reachability. */
+private predicate dtdFlowStep(DataFlow::Node source, DataFlow::Node sink) {
+  DataFlow::localFlowStep(source, sink) and
+  not sink.asExpr() instanceof NullCoalescingExpr
   or
   exists(NullCoalescingExpr coalesce |
-    DataFlow::localExprFlow(coalesce, e) and
-    dtdValueFlow(value, coalesce.getAnOperand())
+    sink.asExpr() = coalesce and
+    (
+      source.asExpr() = coalesce.getLeftOperand()
+      or
+      not definitelyNonNull(coalesce.getLeftOperand()) and
+      source.asExpr() = coalesce.getRightOperand()
+    )
   )
+}
+
+/** Holds if `value` can contribute to a DTD configuration expression `e`. */
+private predicate dtdValueFlow(Expr value, Expr e) {
+  dtdFlowStep*(DataFlow::exprNode(value), DataFlow::exprNode(e))
 }
 
 /** Holds if `e` is a value for `DtdProcessing` that enables DTD processing. */
