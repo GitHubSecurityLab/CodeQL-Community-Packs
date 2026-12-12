@@ -670,4 +670,81 @@ public class AdditionalCases
         safe.ProhibitDtd = choice ? true : !false;
         safe.Read();
     }
+
+    public void NullableDtdValues(Stream input, DtdProcessing? unknown, bool? unknownBool, bool choice, int numeric, object boxed, int? nullableNumeric)
+    {
+        DtdProcessing? safeMode = DtdProcessing.Prohibit;
+        var safe = new XmlTextReader(input); // GOOD
+        safe.XmlResolver = new XmlUrlResolver();
+        safe.DtdProcessing = safeMode ?? DtdProcessing.Ignore;
+        safe.Read();
+
+        DtdProcessing? parseMode = DtdProcessing.Parse;
+        var unsafeMode = new XmlTextReader(input); // BAD
+        unsafeMode.XmlResolver = new XmlUrlResolver();
+        unsafeMode.DtdProcessing = parseMode ?? DtdProcessing.Ignore;
+        unsafeMode.Read();
+
+        var unsafeFallback = new XmlTextReader(input); // BAD
+        unsafeFallback.XmlResolver = new XmlUrlResolver();
+        unsafeFallback.DtdProcessing = unknown ?? DtdProcessing.Parse;
+        unsafeFallback.Read();
+
+        var unknownMode = new XmlTextReader(input); // BAD
+        unknownMode.XmlResolver = new XmlUrlResolver();
+        unknownMode.DtdProcessing = unknown ?? DtdProcessing.Ignore;
+        unknownMode.Read();
+
+        DtdProcessing? mixed = choice ? DtdProcessing.Parse : DtdProcessing.Prohibit;
+        var mixedReader = new XmlTextReader(input); // BAD
+        mixedReader.XmlResolver = new XmlUrlResolver();
+        mixedReader.DtdProcessing = mixed ?? DtdProcessing.Ignore;
+        mixedReader.Read();
+
+        DtdProcessing? missing = null;
+        DtdProcessing? safeAlias = safeMode;
+        var nestedSafe = new XmlTextReader(input); // GOOD
+        nestedSafe.XmlResolver = new XmlUrlResolver();
+        nestedSafe.DtdProcessing = missing ?? safeAlias ?? DtdProcessing.Ignore;
+        nestedSafe.Read();
+
+        bool? safeBool = true;
+        var safeBooleanReader = new XmlTextReader(input); // GOOD
+        safeBooleanReader.XmlResolver = new XmlUrlResolver();
+        safeBooleanReader.ProhibitDtd = safeBool ?? true;
+        safeBooleanReader.Read();
+
+        var unknownBooleanReader = new XmlTextReader(input); // BAD
+        unknownBooleanReader.XmlResolver = new XmlUrlResolver();
+        unknownBooleanReader.ProhibitDtd = unknownBool ?? true;
+        unknownBooleanReader.Read();
+
+        DtdProcessing? numericMode = (DtdProcessing)2;
+        var numericReader = new XmlTextReader(input); // BAD
+        numericReader.XmlResolver = new XmlUrlResolver();
+        numericReader.DtdProcessing = numericMode ?? DtdProcessing.Ignore;
+        numericReader.Read();
+
+        DtdProcessing? safeNumericMode = (DtdProcessing)0;
+        var safeNumericReader = new XmlTextReader(input); // GOOD
+        safeNumericReader.XmlResolver = new XmlUrlResolver();
+        safeNumericReader.DtdProcessing = safeNumericMode ?? DtdProcessing.Ignore;
+        safeNumericReader.Read();
+
+        DtdProcessing? unknownNumericMode = (DtdProcessing)numeric;
+        var unknownNumericReader = new XmlTextReader(input); // BAD
+        unknownNumericReader.XmlResolver = new XmlUrlResolver();
+        unknownNumericReader.DtdProcessing = unknownNumericMode ?? DtdProcessing.Ignore;
+        unknownNumericReader.Read();
+
+        var boxedReader = new XmlTextReader(input); // BAD
+        boxedReader.XmlResolver = new XmlUrlResolver();
+        boxedReader.ProhibitDtd = (bool?)boxed ?? true;
+        boxedReader.Read();
+
+        var nullableNumericReader = new XmlTextReader(input); // BAD
+        nullableNumericReader.XmlResolver = new XmlUrlResolver();
+        nullableNumericReader.DtdProcessing = (DtdProcessing?)nullableNumeric ?? DtdProcessing.Ignore;
+        nullableNumericReader.Read();
+    }
 }

@@ -30,18 +30,32 @@ predicate isUnrestrictedResolver(Expr e) {
   )
 }
 
+/** Holds if `value` can contribute to a DTD configuration expression `e`. */
+private predicate dtdValueFlow(Expr value, Expr e) {
+  DataFlow::localExprFlow(value, e)
+  or
+  exists(NullCoalescingExpr coalesce |
+    DataFlow::localExprFlow(coalesce, e) and
+    dtdValueFlow(value, coalesce.getAnOperand())
+  )
+}
+
 /** Holds if `e` is a value for `DtdProcessing` that enables DTD processing. */
 predicate isDtdParse(Expr e) {
-  exists(FieldAccess value |
-    DataFlow::localExprFlow(value, e) and
-    value.getTarget().(EnumConstant).hasName("Parse") and
-    value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
+  exists(Expr value |
+    dtdValueFlow(value, e) and
+    value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing") and
+    (
+      value.(FieldAccess).getTarget().(EnumConstant).hasName("Parse")
+      or
+      value.getIntValue() = 2
+    )
   )
 }
 
 private predicate isBoolValue(Expr e, boolean b) {
   exists(Expr value |
-    DataFlow::localExprFlow(value, e) and
+    dtdValueFlow(value, e) and
     value.getType() instanceof BoolType and
     value.getValue() = b.toString()
   )
@@ -52,16 +66,35 @@ private predicate isDtdEnabled(Expr e) { isDtdParse(e) or isBoolValue(e, false) 
 /** Holds if a DTD value can also originate in an unknown value. */
 private predicate isDtdUnknown(Expr e) {
   exists(Expr value |
-    DataFlow::localExprFlow(value, e) and
+    dtdValueFlow(value, e) and
     (
       value.getType() instanceof BoolType
       or
       value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
+      or
+      value.getType().(NullableType).getUnderlyingType() instanceof BoolType
+      or
+      value
+          .getType()
+          .(NullableType)
+          .getUnderlyingType()
+          .(Enum)
+          .hasFullyQualifiedName("System.Xml", "DtdProcessing")
     ) and
     not value.hasValue() and
     not value instanceof LocalVariableAccess and
-    not value instanceof Cast and
+    (
+      not value instanceof Cast
+      or
+      value.(Cast).getSourceType() instanceof IntegralType
+      or
+      value.(Cast).getSourceType().(NullableType).getUnderlyingType() instanceof IntegralType
+      or
+      value.(Cast).getSourceType().hasFullyQualifiedName("System", "Object")
+    ) and
     not value instanceof ConditionalExpr and
+    not value instanceof NullCoalescingExpr and
+    not value instanceof NullLiteral and
     not value instanceof DefaultValueExpr and
     not value.(FieldAccess).getTarget() instanceof EnumConstant
   )
@@ -69,14 +102,18 @@ private predicate isDtdUnknown(Expr e) {
 
 /** Holds if `e` is a value for `DtdProcessing` or `ProhibitDtd` that disables DTD processing. */
 predicate isDtdDisabled(Expr e) {
-  exists(FieldAccess value |
-    DataFlow::localExprFlow(value, e) and
-    value.getTarget().(EnumConstant).hasName(["Prohibit", "Ignore"]) and
-    value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
+  exists(Expr value |
+    dtdValueFlow(value, e) and
+    value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing") and
+    (
+      value.(FieldAccess).getTarget().(EnumConstant).hasName(["Prohibit", "Ignore"])
+      or
+      value.getIntValue() = [0, 1]
+    )
   )
   or
   exists(DefaultValueExpr value |
-    DataFlow::localExprFlow(value, e) and
+    dtdValueFlow(value, e) and
     value.getType().(Enum).hasFullyQualifiedName("System.Xml", "DtdProcessing")
   )
   or
