@@ -597,7 +597,9 @@ private string bindingListItem(Attribute a, string kind) {
 private predicate bindingExcludesCredential(Parameter parameter, CredentialProperty property) {
   exists(Attribute never |
     (never = property.getAnAttribute() or never = parameter.getType().(RefType).getAnAttribute()) and
-    never.getType().hasFullyQualifiedName("Microsoft.AspNetCore.Mvc.ModelBinding", "BindNeverAttribute")
+    never
+        .getType()
+        .hasFullyQualifiedName("Microsoft.AspNetCore.Mvc.ModelBinding", "BindNeverAttribute")
   )
   or
   exists(Attribute bind |
@@ -1316,8 +1318,8 @@ private predicate fileBackedXmlDestination(Expr e) {
     writer.getObjectType().hasFullyQualifiedName("System.IO", "StreamWriter") and
     DataFlow::localExprFlow(writer, e) and
     (
-      writer.getArgument(0).getType() instanceof StringType
-      or fileBackedXmlDestination(writer.getArgument(0))
+      writer.getArgument(0).getType() instanceof StringType or
+      fileBackedXmlDestination(writer.getArgument(0))
     )
   )
 }
@@ -1344,10 +1346,8 @@ private predicate sameXmlReference(Expr first, Expr second) {
     (
       not firstAccess.getTarget() instanceof Member
       or
-      sameEntity(
-        firstAccess.(QualifiableExpr).getQualifier(),
-        secondAccess.(QualifiableExpr).getQualifier()
-      )
+      sameEntity(firstAccess.(QualifiableExpr).getQualifier(),
+        secondAccess.(QualifiableExpr).getQualifier())
     )
   )
 }
@@ -1375,8 +1375,9 @@ private predicate xmlTreeContains(Expr tree, Expr node) {
   or
   exists(MethodCall access |
     node = access and
-    access.getTarget().getUndecoratedName() in
-      ["Element", "Elements", "Descendants", "DescendantsAndSelf", "FirstOrDefault"] and
+    access.getTarget().getUndecoratedName() in [
+        "Element", "Elements", "Descendants", "DescendantsAndSelf", "FirstOrDefault"
+      ] and
     (
       xmlTreeContains(tree, access.getQualifier())
       or
