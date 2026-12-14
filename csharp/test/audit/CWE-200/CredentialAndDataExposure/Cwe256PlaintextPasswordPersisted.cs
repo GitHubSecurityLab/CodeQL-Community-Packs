@@ -35,6 +35,12 @@ namespace Cwe256.Controllers
 {
     using Cwe256.Models;
 
+    public class NonBoundPasswordUser
+    {
+        [Microsoft.AspNetCore.Mvc.ModelBinding.BindNever]
+        public string Password { get; set; }
+    }
+
     public class UsersController : Controller
     {
         private readonly UserContext _context;
@@ -143,6 +149,48 @@ namespace Cwe256.Controllers
             _context.Update(user);
             _context.SaveChanges(); // $ Alert
             user.Password = _crypto.HashPassword(user.Password, user.Salt);
+        }
+
+        [HttpPost]
+        public void ExcludedPassword([Bind("Id,Username")] User user)
+        {
+            _context.Update(user);
+            _context.SaveChanges();
+        }
+
+        [HttpPost]
+        public void IncludedPassword([Bind("Id,Username,Password")] User user)
+        {
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
+        }
+
+        [HttpPost]
+        public void ExcludedByName([System.Web.Mvc.Bind(Exclude = "Password")] User user)
+        {
+            _context.Update(user);
+            _context.SaveChanges();
+        }
+
+        [HttpPost]
+        public void ExcludedByInclude([System.Web.Mvc.Bind(Include = "Id, Username")] User user)
+        {
+            _context.Update(user);
+            _context.SaveChanges();
+        }
+
+        [HttpPost]
+        public void IncludedByName([System.Web.Mvc.Bind(Include = "Id, Password")] User user)
+        {
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
+        }
+
+        [HttpPost]
+        public void ExcludedByAttribute(NonBoundPasswordUser user)
+        {
+            _context.Update(user);
+            _context.SaveChanges();
         }
 
         [HttpPost]

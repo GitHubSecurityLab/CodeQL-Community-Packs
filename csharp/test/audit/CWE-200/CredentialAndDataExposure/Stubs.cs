@@ -140,6 +140,20 @@ namespace Microsoft.AspNetCore.Mvc.ViewFeatures
     }
 }
 
+namespace Microsoft.AspNetCore.Mvc.ModelBinding
+{
+    public class BindNeverAttribute : System.Attribute { }
+}
+
+namespace System.Web.Mvc
+{
+    public class BindAttribute : System.Attribute
+    {
+        public string Include { get; set; }
+        public string Exclude { get; set; }
+    }
+}
+
 namespace Microsoft.AspNetCore.Html
 {
     public interface IHtmlContent { }

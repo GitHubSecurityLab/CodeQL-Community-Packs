@@ -577,10 +577,47 @@ private predicate efSaveChanges(MethodCall call) {
       .hasFullyQualifiedName(["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbContext")
 }
 
+private string bindingListItem(Attribute a, string kind) {
+  exists(Expr argument, string text |
+    (
+      kind = "include" and
+      (argument = a.getConstructorArgument(_) or argument = a.getNamedArgument("Include"))
+      or
+      kind = "exclude" and argument = a.getNamedArgument("Exclude")
+    ) and
+    (
+      text = argument.getValue()
+      or
+      text = argument.(ArrayCreation).getInitializer().getAnElement().getValue()
+    ) and
+    result = text.splitAt(",").trim()
+  )
+}
+
+private predicate bindingExcludesCredential(Parameter parameter, CredentialProperty property) {
+  exists(Attribute never |
+    (never = property.getAnAttribute() or never = parameter.getType().(RefType).getAnAttribute()) and
+    never.getType().hasFullyQualifiedName("Microsoft.AspNetCore.Mvc.ModelBinding", "BindNeverAttribute")
+  )
+  or
+  exists(Attribute bind |
+    (bind = parameter.getAnAttribute() or bind = parameter.getType().(RefType).getAnAttribute()) and
+    bind.getType()
+        .hasFullyQualifiedName(["Microsoft.AspNetCore.Mvc", "System.Web.Mvc"], "BindAttribute") and
+    (
+      exists(bindingListItem(bind, "include")) and
+      not bindingListItem(bind, "include").toLowerCase() = property.getName().toLowerCase()
+      or
+      bindingListItem(bind, "exclude").toLowerCase() = property.getName().toLowerCase()
+    )
+  )
+}
+
 /** Gets a credential property of the model type of the remote source `n`. */
 private CredentialProperty boundCredentialProperty(DataFlow::ParameterNode n) {
   n instanceof RemoteFlowSource and
-  result = n.getParameter().getType().(RefType).getAProperty()
+  result = n.getParameter().getType().(RefType).getAProperty() and
+  not bindingExcludesCredential(n.getParameter(), result)
 }
 
 private module BoundPasswordToEfConfig implements DataFlow::ConfigSig {
