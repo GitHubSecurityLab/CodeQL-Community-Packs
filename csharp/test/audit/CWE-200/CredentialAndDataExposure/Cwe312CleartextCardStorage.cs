@@ -118,5 +118,27 @@ namespace Cwe312.Models
             document.Root.Add(new XElement("Username", Username));
             WriteCreditCardFile(document);
         }
+
+        public void SaveCardToPath()
+        {
+            XDocument document = ReadCreditCardFile();
+            document.Root.Add(new XElement("Number", Number)); // $ Alert
+            document.Save(Filename);
+        }
+
+        public void SaveCardToStringWriter()
+        {
+            XDocument document = ReadCreditCardFile();
+            document.Root.Add(new XElement("Number", Number));
+            document.Save(new StringWriter());
+        }
+
+        public void SaveDifferentTree()
+        {
+            XDocument cardDocument = ReadCreditCardFile();
+            cardDocument.Root.Add(new XElement("Number", Number));
+            var otherDocument = new XDocument(new XElement("User", Username));
+            otherDocument.Save(Filename);
+        }
     }
 }

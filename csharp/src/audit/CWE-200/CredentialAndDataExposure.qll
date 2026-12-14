@@ -1247,40 +1247,156 @@ private module HardcodedSigningKeyFlow = TaintTracking::Global<HardcodedSigningK
 /* ------------------------------------------------------------------------- */
 /* CWE-312: payment-card number persisted in cleartext                       */
 /* ------------------------------------------------------------------------- */
-/** Holds if `t` writes an XML document to persistent storage. */
-private predicate savesXml(ValueOrRefType t) {
-  exists(MethodCall save |
-    save.getEnclosingCallable().getDeclaringType() = t and
-    save.getTarget().hasName("Save") and
-    save.getTarget()
-        .getDeclaringType()
-        .hasFullyQualifiedName(["System.Xml.Linq", "System.Xml"],
-          ["XDocument", "XElement", "XmlDocument"])
+private predicate xmlSaveCall(MethodCall save) {
+  save.getTarget().hasName("Save") and
+  save.getTarget()
+      .getDeclaringType()
+      .hasFullyQualifiedName(["System.Xml.Linq", "System.Xml"],
+        ["XDocument", "XElement", "XmlDocument"])
+}
+
+/** Holds if `e` is saved to a file-backed stream or a filename. */
+private predicate fileBackedXmlDestination(Expr e) {
+  exists(ObjectCreation fileStream |
+    fileStream.getObjectType().hasFullyQualifiedName("System.IO", "FileStream") and
+    DataFlow::localExprFlow(fileStream, e)
+  )
+  or
+  exists(MethodCall fileOpen |
+    fileOpen.getTarget().getDeclaringType().hasFullyQualifiedName("System.IO", "File") and
+    fileOpen.getTarget().getName() in ["Open", "Create", "OpenWrite", "CreateText"] and
+    DataFlow::localExprFlow(fileOpen, e)
+  )
+  or
+  exists(ObjectCreation writer |
+    writer.getObjectType().hasFullyQualifiedName("System.IO", "StreamWriter") and
+    DataFlow::localExprFlow(writer, e) and
+    (
+      writer.getArgument(0).getType() instanceof StringType
+      or fileBackedXmlDestination(writer.getArgument(0))
+    )
   )
 }
 
-/** Holds if `e` is a scalar value written into an XML tree that is saved to a file. */
-private predicate xmlFileValue(Expr e) {
-  savesXml(e.getEnclosingCallable().getDeclaringType()) and
+private predicate fileBackedXmlSave(MethodCall save) {
+  exists(Expr destination |
+    save.getAnArgument() = destination and
+    fileBackedXmlDestination(destination)
+  )
+  or
+  exists(Parameter parameter |
+    parameter = save.getTarget().getParameter(0) and
+    parameter.getType() instanceof StringType
+  )
+}
+
+private predicate sameXmlReference(Expr first, Expr second) {
+  sameEntity(first, second)
+  or
+  exists(AssignableAccess firstAccess, AssignableAccess secondAccess |
+    firstAccess = first and
+    secondAccess = second and
+    firstAccess.getTarget() = secondAccess.getTarget() and
+    (
+      not firstAccess.getTarget() instanceof Member
+      or
+      sameEntity(
+        firstAccess.(QualifiableExpr).getQualifier(),
+        secondAccess.(QualifiableExpr).getQualifier()
+      )
+    )
+  )
+}
+
+private predicate sameXmlTree(Expr first, Expr second) {
+  sameXmlReference(first, second)
+  or
+  exists(ParameterAccess parameterAccess, MethodCall wrapperCall, Parameter parameter |
+    parameterAccess = second and
+    parameter = parameterAccess.getTarget() and
+    wrapperCall.getTarget().getParameter(parameter.getPosition()) = parameter and
+    wrapperCall.getEnclosingCallable() = first.getEnclosingCallable() and
+    sameXmlReference(wrapperCall.getArgument(parameter.getPosition()), first)
+  )
+}
+
+private predicate xmlTreeContains(Expr tree, Expr node) {
+  tree = node
+  or
+  exists(PropertyAccess root |
+    node = root and
+    root.getTarget().hasName("Root") and
+    xmlTreeContains(tree, root.getQualifier())
+  )
+  or
+  exists(MethodCall access |
+    node = access and
+    access.getTarget().getName() in
+      ["Element", "Elements", "Descendants", "DescendantsAndSelf", "FirstOrDefault"] and
+    xmlTreeContains(tree, access.getQualifier())
+  )
+  or
+  exists(MethodCall add |
+    add.getTarget().getName() in ["Add", "AddFirst", "AddAfterSelf", "AddBeforeSelf"] and
+    add.getAnArgument() = node and
+    xmlTreeContains(tree, add.getQualifier())
+  )
+  or
+  exists(ObjectCreation parent |
+    parent.getObjectType().hasFullyQualifiedName("System.Xml.Linq", "XElement") and
+    parent.getAnArgument() = node and
+    xmlTreeContains(tree, parent)
+  )
+  or
+  exists(ArrayCreation array |
+    array.getInitializer().getAnElement() = node and
+    xmlTreeContains(tree, array)
+  )
+  or
+  exists(AssignableAccess read, Assignment assign, AssignableAccess write |
+    read = node and
+    write = assign.getLeftOperand() and
+    read.getTarget() = write.getTarget() and
+    xmlTreeContains(tree, assign.getRightOperand())
+  )
+}
+
+private predicate xmlValueNode(Expr e, Expr node) {
   not e.getType().(RefType).getABaseType*().hasFullyQualifiedName("System.Xml.Linq", "XObject") and
   (
     exists(ObjectCreation oc, int i |
       oc.getObjectType().hasFullyQualifiedName("System.Xml.Linq", ["XElement", "XAttribute"]) and
       e = oc.getArgument(i) and
-      i > 0
+      i > 0 and
+      node = oc
     )
     or
-    exists(Property p |
-      propertyWrite(e, p) and
+    exists(AssignExpr assign, PropertyAccess access, Property p |
+      assign.getRightOperand() = e and
+      access = assign.getLeftOperand() and
+      p = access.getTarget() and
       p.hasName("Value") and
-      p.getDeclaringType().hasFullyQualifiedName("System.Xml.Linq", ["XElement", "XAttribute"])
+      p.getDeclaringType().hasFullyQualifiedName("System.Xml.Linq", ["XElement", "XAttribute"]) and
+      node = access.getQualifier()
     )
     or
     exists(MethodCall mc |
       mc.getTarget().hasName(["SetValue", "SetElementValue", "SetAttributeValue"]) and
       mc.getTarget().getDeclaringType().getNamespace().hasFullyQualifiedName("System.Xml", "Linq") and
-      e = mc.getArgument(mc.getNumberOfArguments() - 1)
+      e = mc.getArgument(mc.getNumberOfArguments() - 1) and
+      node = mc.getQualifier()
     )
+  )
+}
+
+/** Holds if `e` is a scalar value written into an XML tree that is saved to a file. */
+private predicate xmlFileValue(Expr e) {
+  exists(Expr node, Expr tree, MethodCall save |
+    xmlValueNode(e, node) and
+    xmlTreeContains(tree, node) and
+    xmlSaveCall(save) and
+    fileBackedXmlSave(save) and
+    sameXmlTree(tree, save.getQualifier())
   )
 }
 
