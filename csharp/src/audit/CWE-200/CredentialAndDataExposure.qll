@@ -1040,6 +1040,13 @@ private class CredentialStringConversion extends Expr {
   CredentialStringConversion() {
     this.(MethodCall).getTarget() instanceof CredentialToString
     or
+    exists(MethodCall implicitCall |
+      this = implicitCall and
+      implicitCall.isImplicit() and
+      implicitCall.getTarget().hasName("ToString") and
+      hasCredentialToString(implicitCall.getQualifier().getType())
+    )
+    or
     hasCredentialToString(this.getType()) and
     (
       this = any(InterpolatedStringExpr ise).getAnInsert()

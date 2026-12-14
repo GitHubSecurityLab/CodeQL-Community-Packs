@@ -129,8 +129,10 @@ namespace ExposureReview
             // GOOD: an explicit call resolves to the redacted hiding method.
             Console.WriteLine(hidden.ToString());
             Console.WriteLine(inheritedHidden.ToString());
-            Console.WriteLine($"{hidden}");
-            Console.WriteLine("Record: " + hidden);
+            Console.WriteLine($"{hidden}"); // $ Alert
+            Console.WriteLine("Record: " + hidden); // $ Alert
+            Console.WriteLine($"{inheritedHidden}"); // $ Alert
+            Console.WriteLine("Record: " + inheritedHidden); // $ Alert
         }
     }
 }
