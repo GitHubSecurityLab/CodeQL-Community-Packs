@@ -1331,9 +1331,13 @@ private predicate xmlTreeContains(Expr tree, Expr node) {
   or
   exists(MethodCall access |
     node = access and
-    access.getTarget().getName() in
+    access.getTarget().getUndecoratedName() in
       ["Element", "Elements", "Descendants", "DescendantsAndSelf", "FirstOrDefault"] and
-    xmlTreeContains(tree, access.getQualifier())
+    (
+      xmlTreeContains(tree, access.getQualifier())
+      or
+      xmlTreeContains(tree, access.(ExtensionMethodCall).getArgument(0))
+    )
   )
   or
   exists(MethodCall add |
@@ -1343,7 +1347,7 @@ private predicate xmlTreeContains(Expr tree, Expr node) {
   )
   or
   exists(ObjectCreation parent |
-    parent.getObjectType().hasFullyQualifiedName("System.Xml.Linq", "XElement") and
+    parent.getObjectType().hasFullyQualifiedName("System.Xml.Linq", ["XElement", "XDocument"]) and
     parent.getAnArgument() = node and
     xmlTreeContains(tree, parent)
   )

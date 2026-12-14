@@ -133,6 +133,18 @@ namespace Cwe312.Models
             document.Save(new StringWriter());
         }
 
+        public void SaveNewCardDocument()
+        {
+            var document = new XDocument(new XElement("Number", Number)); // $ Alert
+            document.Save(Filename);
+        }
+
+        public void SaveNewCardDocumentToStringWriter()
+        {
+            var document = new XDocument(new XElement("Number", Number));
+            document.Save(new StringWriter());
+        }
+
         public void SaveDifferentTree()
         {
             XDocument cardDocument = ReadCreditCardFile();
