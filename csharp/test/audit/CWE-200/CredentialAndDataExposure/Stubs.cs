@@ -1,5 +1,15 @@
 // Minimal stubs of third-party / framework APIs used by the test cases.
 
+namespace System.Web.WebPages
+{
+    public abstract class WebPageExecutingBase
+    {
+        public abstract void Execute();
+        public virtual void Write(object value) { }
+        public virtual void WriteLiteral(object value) { }
+    }
+}
+
 namespace System.Web
 {
     public class HttpCookie

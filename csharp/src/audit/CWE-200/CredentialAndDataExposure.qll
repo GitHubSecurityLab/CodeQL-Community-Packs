@@ -938,14 +938,43 @@ private class CredentialToString extends Method {
     this.hasName("ToString") and
     this.getNumberOfParameters() = 0 and
     this.fromSource() and
-    exists(PropertyAccess pa, ReturnStmt ret |
-      pa.getEnclosingCallable() = this and
-      pa.getTarget() instanceof CredentialProperty and
-      (not exists(pa.getQualifier()) or pa.getQualifier() instanceof ThisAccess) and
-      ret.getEnclosingCallable() = this and
-      localTaintWithoutProtectors(DataFlow::exprNode(pa), DataFlow::exprNode(ret.getExpr()))
+    (
+      exists(PropertyAccess pa, ReturnStmt ret |
+        pa.getEnclosingCallable() = this and
+        pa.getTarget() instanceof CredentialProperty and
+        (not exists(pa.getQualifier()) or pa.getQualifier() instanceof ThisAccess) and
+        ret.getEnclosingCallable() = this and
+        localTaintWithoutProtectors(DataFlow::exprNode(pa), DataFlow::exprNode(ret.getExpr()))
+      )
+      or
+      returnsCredentialToString(this)
     )
   }
+}
+
+/**
+ * Holds if `m` returns an unsafe base representation, possibly through instance helpers.
+ * The positive recursion also handles helper cycles and chains of delegating overrides.
+ */
+private predicate returnsCredentialToString(Method m) {
+  m.fromSource() and
+  exists(MethodCall call, ReturnStmt ret |
+    call.getEnclosingCallable() = m and
+    ret.getEnclosingCallable() = m and
+    not isProtectingCallable(call.getTarget()) and
+    (
+      call.getQualifier() instanceof BaseAccess and
+      call.getTarget() instanceof CredentialToString
+      or
+      (
+        not exists(call.getQualifier()) or
+        call.getQualifier() instanceof ThisAccess or
+        call.getQualifier() instanceof BaseAccess
+      ) and
+      returnsCredentialToString(call.getTarget())
+    ) and
+    localTaintWithoutProtectors(DataFlow::exprNode(call), DataFlow::exprNode(ret.getExpr()))
+  )
 }
 
 /** Holds if local taint flows from `source` to `sink` without passing through a protecting call. */
@@ -967,6 +996,13 @@ private predicate localTaintWithoutProtectors(DataFlow::Node source, DataFlow::N
 private predicate hasCredentialToString(ValueOrRefType t) {
   t.getAMember() instanceof CredentialToString
   or
+  // Only an override of Object.ToString replaces the inherited virtual representation.
+  // A `new` method hides it for explicit calls, but not for object-based log sinks.
+  not exists(Method m |
+    m = t.getAMethod("ToString") and
+    m.getNumberOfParameters() = 0 and
+    m.getOverridee+().getDeclaringType().hasFullyQualifiedName("System", "Object")
+  ) and
   hasCredentialToString(t.getBaseClass())
 }
 
@@ -1027,8 +1063,9 @@ private predicate clientResponseWrite(Expr e) {
     mc.getTarget()
         .getDeclaringType()
         .getABaseType*()
-        .hasFullyQualifiedName(["System.Web", "Microsoft.AspNetCore.Mvc.Razor"],
-          ["HttpResponse", "RazorPageBase", "WebPageExecutingBase"]) and
+        .hasFullyQualifiedName([
+            "System.Web", "Microsoft.AspNetCore.Mvc.Razor", "System.Web.WebPages"
+          ], ["HttpResponse", "RazorPageBase", "WebPageExecutingBase"]) and
     e = mc.getArgument(0)
   )
 }
@@ -1220,10 +1257,9 @@ private predicate xmlFileValue(Expr e) {
 
 /** Holds if `e` is a card number written to an Entity Framework entity property. */
 private predicate efCardNumberValue(Expr e) {
-  exists(Property p |
+  exists(CardNumberProperty p |
     propertyWrite(e, p) and
-    isEfEntity(p.getDeclaringType()) and
-    isCardNumberName(p.getName())
+    isEfEntity(p.getDeclaringType())
   )
 }
 
