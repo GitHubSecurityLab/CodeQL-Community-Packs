@@ -90,5 +90,41 @@ namespace Cwe523
             second.Write("<input type='password' name='password'></form>");
             first.Write("</form>");
         }
+
+        public void AttributeBoundaries(HttpResponse resp)
+        {
+            resp.Write("<form data-action='http://example.com/login' method='post'><input type='password'></form>"); // GOOD
+            resp.Write("<form action='http://example.com/login' method='post'><input data-type='password' type='text'></form>"); // GOOD
+            resp.Write("<form method='get'><input data-type='password' type='text'></form>"); // GOOD
+            // BAD: actual action and type attributes follow similarly named ones.
+            resp.Write("<form data-action='https://example.com' ACTION = \"HTTP://example.com/login\" method='post'><input data-type='text' TYPE = 'password'></form>"); // $ Alert
+            resp.Write("<form method='get'><input data-type='text' type=password></form>"); // $ Alert
+            resp.Write("<form title=\" data-action=x action='http://example.com'\" method='post'><input type='password'></form>"); // GOOD
+            resp.Write("<form action='http://example.com' method='post'><input title=\" type='password'\" type='text'></form>"); // GOOD
+            resp.Write("<form method='get'><input title=\" type='password'\" type='text'></form>"); // GOOD
+            resp.Write("<form title=\" action='https://example.com'\" action='http://example.com' method='post'><input title=\" type='text'\" type='password'></form>"); // $ Alert
+            resp.Write("<form action='http://example.com' method='post'><input type='password-extra'></form>"); // GOOD
+        }
+
+        public void MethodValues(HttpResponse resp)
+        {
+            // BAD: invalid or missing methods default to GET.
+            resp.Write("<form method=''><input type='password'></form>"); // $ Alert
+            resp.Write("<form method='put'><input type='password'></form>"); // $ Alert
+            resp.Write("<form method='getaway'><input type='password'></form>"); // $ Alert
+            resp.Write("<form method='postscript'><input type='password'></form>"); // $ Alert
+            resp.Write("<form method=' post '><input type='password'></form>"); // $ Alert
+            resp.Write("<form data-method='post'><input type='password'></form>"); // $ Alert
+            resp.Write("<form data-method='post' method='get'><input type='password'></form>"); // $ Alert
+            resp.Write("<form title=\" method='post'\"><input type='password'></form>"); // $ Alert
+            resp.Write("<form method='get' method='post'><input type='password'></form>"); // $ Alert
+            resp.Write("<form data-method='get' method='post'><input type='password'></form>"); // GOOD
+            resp.Write("<form title=\" method='get'\" method='post'><input type='password'></form>"); // GOOD
+            resp.Write("<form method='post' method='get'><input type='password'></form>"); // GOOD
+            resp.Write("<form method='PoSt'><input type='password'></form>"); // GOOD
+            resp.Write("<form method=POST><input type='password'></form>"); // GOOD
+            resp.Write("<form method=\"dialog\"><input type='password'></form>"); // GOOD
+            resp.Write("<form method=dialog><input type='password'></form>"); // GOOD
+        }
     }
 }

@@ -224,17 +224,38 @@ private predicate emittedForm(StringLiteral form, string attributes, string body
   )
 }
 
+/**
+ * Gets the first value of an attribute, without treating text inside another
+ * attribute's quoted value as an attribute.
+ */
+bindingset[attributes, name]
+private string htmlAttributeValue(string attributes, string name) {
+  result =
+    attributes
+        .regexpCapture("(?is)^(?:\\s+(?!" + name +
+            "(?=\\s|=|/|$))[^\\s=/>]+(?:\\s*=\\s*(?:'[^']*'|\"[^\"]*\"|[^\\s\"'=<>`]+))?)*\\s+" +
+            name + "\\s*=\\s*('[^']*'|\"[^\"]*\"|[^\\s\"'=<>`]+).*", 1)
+}
+
 bindingset[attributes]
 private predicate formUsesGet(string attributes) {
-  attributes.regexpMatch("(?is).*\\bmethod\\s*=\\s*['\"]?get\\b.*")
-  or
-  not attributes.regexpMatch("(?is).*\\bmethod\\s*=.*")
+  not htmlAttributeValue(attributes, "method")
+      .regexpMatch("(?i)(?:'post'|\"post\"|post|'dialog'|\"dialog\"|dialog)")
+}
+
+bindingset[body]
+private predicate hasPasswordInput(string body) {
+  exists(string input, string attributes |
+    input = body.regexpFind("(?is)<input\\b[^>]*>", _, _) and
+    attributes = input.regexpCapture("(?is)<input\\b([^>]*)>", 1) and
+    htmlAttributeValue(attributes, "type").regexpMatch("(?i)(?:'password'|\"password\"|password)")
+  )
 }
 
 /** A string literal opening an HTML form whose `action` is an `http://` URL. */
 private class HttpFormLiteral extends StringLiteral {
   HttpFormLiteral() {
-    this.getValue().regexpMatch("(?is).*<form\\b[^>]*\\baction\\s*=\\s*['\"]?http://.*")
+    this.getValue().regexpMatch("(?is).*<form\\b[^>]*\\saction\\s*=\\s*['\"]?http://.*")
   }
 }
 
@@ -251,8 +272,9 @@ private class GetFormLiteral extends StringLiteral {
 predicate credentialFormOverHttp(HttpFormLiteral form) {
   exists(string attributes, string body |
     emittedForm(form, attributes, body) and
-    attributes.regexpMatch("(?is).*\\baction\\s*=\\s*['\"]?http://.*") and
-    body.regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
+    htmlAttributeValue(attributes, "action")
+        .regexpMatch("(?is)(?:'http://[^']*'|\"http://[^\"]*\"|http://[^\\s\"'=<>`]+)") and
+    hasPasswordInput(body)
   )
 }
 
@@ -261,7 +283,7 @@ private predicate credentialFormOverGet(GetFormLiteral form) {
   exists(string attributes, string body |
     emittedForm(form, attributes, body) and
     formUsesGet(attributes) and
-    body.regexpMatch("(?is).*<input\\b[^>]*\\btype\\s*=\\s*['\"]?password\\b.*")
+    hasPasswordInput(body)
   )
 }
 
