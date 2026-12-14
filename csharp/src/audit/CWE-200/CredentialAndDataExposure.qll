@@ -272,6 +272,8 @@ private class GetFormLiteral extends StringLiteral {
 predicate credentialFormOverHttp(HttpFormLiteral form) {
   exists(string attributes, string body |
     emittedForm(form, attributes, body) and
+    not htmlAttributeValue(attributes, "method")
+        .regexpMatch("(?i)(?:'dialog'|\"dialog\"|dialog)") and
     htmlAttributeValue(attributes, "action")
         .regexpMatch("(?is)(?:'http://[^']*'|\"http://[^\"]*\"|http://[^\\s\"'=<>`]+)") and
     hasPasswordInput(body)

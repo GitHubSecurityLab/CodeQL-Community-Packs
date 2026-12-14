@@ -125,6 +125,8 @@ namespace Cwe523
             resp.Write("<form method=POST><input type='password'></form>"); // GOOD
             resp.Write("<form method=\"dialog\"><input type='password'></form>"); // GOOD
             resp.Write("<form method=dialog><input type='password'></form>"); // GOOD
+            resp.Write("<form action='http://example.com/login' method='dialog'><input type='password'></form>"); // GOOD
+            resp.Write("<form action='http://example.com/login' data-method='dialog' method='post'><input type='password'></form>"); // $ Alert
         }
     }
 }
