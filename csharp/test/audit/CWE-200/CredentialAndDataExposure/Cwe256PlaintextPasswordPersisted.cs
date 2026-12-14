@@ -65,8 +65,8 @@ namespace Cwe256.Controllers
             {
                 user.Password = _crypto.HashPassword(user.Password, user.Salt);
             }
-            _context.Update(user); // $ Alert
-            _context.SaveChanges();
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
             return RedirectToAction("Index");
         }
 
@@ -75,8 +75,8 @@ namespace Cwe256.Controllers
         public IActionResult RestoreStoredHash(User user, User storedUser)
         {
             user.Password = storedUser.Password;
-            _context.Update(user); // $ Alert
-            _context.SaveChanges();
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
             return RedirectToAction("Index");
         }
 
@@ -94,8 +94,8 @@ namespace Cwe256.Controllers
         [HttpPost]
         public async Task<IActionResult> Edit(int id, [Bind("Id,Username,Password")] User user)
         {
-            _context.Update(user); // $ Alert
-            await _context.SaveChangesAsync();
+            _context.Update(user);
+            await _context.SaveChangesAsync(); // $ Alert
             return RedirectToAction("Index");
         }
 
@@ -104,8 +104,8 @@ namespace Cwe256.Controllers
         public IActionResult HashDifferentEntity(User user, User other)
         {
             other.Password = _crypto.HashPassword(other.Password, other.Salt);
-            _context.Update(user); // $ Alert
-            _context.SaveChanges();
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
             return RedirectToAction("Index");
         }
 
@@ -114,8 +114,8 @@ namespace Cwe256.Controllers
         public IActionResult ModifyPassword(User user)
         {
             user.Password = user.Password.Trim();
-            _context.Update(user); // $ Alert
-            _context.SaveChanges();
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
             return RedirectToAction("Index");
         }
 
@@ -123,8 +123,8 @@ namespace Cwe256.Controllers
         [HttpPost]
         public IActionResult Register(User user)
         {
-            _context.User.Add(user); // $ Alert
-            _context.SaveChanges();
+            _context.User.Add(user);
+            _context.SaveChanges(); // $ Alert
             return RedirectToAction("Index");
         }
 
@@ -140,8 +140,17 @@ namespace Cwe256.Controllers
         [HttpPost]
         public void HashAfterPersist(User user)
         {
-            _context.Update(user); // $ Alert
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
             user.Password = _crypto.HashPassword(user.Password, user.Salt);
+        }
+
+        [HttpPost]
+        public void HashAfterTracking(User user)
+        {
+            _context.Update(user);
+            user.Password = _crypto.HashPassword(user.Password, user.Salt);
+            _context.SaveChanges();
         }
 
         [HttpPost]
@@ -149,7 +158,8 @@ namespace Cwe256.Controllers
         {
             user.Password = _crypto.HashPassword(user.Password, user.Salt);
             user.Password = password;
-            _context.Update(user); // $ Alert
+            _context.Update(user);
+            _context.SaveChanges(); // $ Alert
         }
     }
 }

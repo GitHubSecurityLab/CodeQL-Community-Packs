@@ -116,7 +116,8 @@ namespace ExposureReview
             user.Password = HashPassword(user.Password);
             var alias = user;
             alias.Password = password;
-            context.Update(user); // $ Alert
+            context.Update(user);
+            context.SaveChanges(); // $ Alert
         }
 
         [HttpPost]
@@ -125,6 +126,7 @@ namespace ExposureReview
             var alias = user;
             alias.Password = HashPassword(alias.Password);
             context.Update(user);
+            context.SaveChanges();
         }
 
         [HttpPost]
@@ -132,7 +134,8 @@ namespace ExposureReview
         {
             left.Current = user;
             right.Current.Password = HashPassword(right.Current.Password);
-            context.Update(left.Current); // $ Alert
+            context.Update(left.Current);
+            context.SaveChanges(); // $ Alert
         }
 
         [HttpPost]
@@ -141,6 +144,7 @@ namespace ExposureReview
             left.Current = user;
             left.Current.Password = HashPassword(left.Current.Password);
             context.Update(left.Current);
+            context.SaveChanges();
         }
     }
 

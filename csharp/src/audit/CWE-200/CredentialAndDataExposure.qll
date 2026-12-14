@@ -536,16 +536,44 @@ private module CredentialToWebControlFlow = TaintTracking::Global<CredentialToWe
 /* ------------------------------------------------------------------------- */
 /** Holds if `arg` is passed to an Entity Framework method that persists an entity. */
 private predicate efPersistArgument(Expr arg) {
-  exists(MethodCall mc, Method m |
-    m = mc.getTarget().getUnboundDeclaration() and
-    m.getUndecoratedName() = ["Add", "AddAsync", "Update", "AddRange", "UpdateRange"] and
-    m.getDeclaringType()
-        .getABaseType*()
-        .getUnboundDeclaration()
-        .hasFullyQualifiedName(["Microsoft.EntityFrameworkCore", "System.Data.Entity"],
-          ["DbContext", "DbSet`1"]) and
-    arg = mc.getAnArgument()
+  exists(MethodCall mc | efPersistCall(mc) and arg = mc.getAnArgument())
+}
+
+private predicate efPersistCall(MethodCall mc) {
+  mc.getTarget().getUnboundDeclaration().getUndecoratedName() =
+    ["Add", "AddAsync", "Update", "AddRange", "UpdateRange"] and
+  mc.getTarget()
+      .getDeclaringType()
+      .getABaseType*()
+      .getUnboundDeclaration()
+      .hasFullyQualifiedName(["Microsoft.EntityFrameworkCore", "System.Data.Entity"],
+        ["DbContext", "DbSet`1"])
+}
+
+private Expr efPersistenceContext(MethodCall call) {
+  exists(Type declaringType |
+    declaringType = call.getTarget().getDeclaringType().getABaseType*().getUnboundDeclaration() and
+    (
+      declaringType.hasFullyQualifiedName(
+        ["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbContext"
+      ) and
+      result = call.getQualifier()
+      or
+      declaringType.hasFullyQualifiedName(
+        ["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbSet`1"
+      ) and
+      result = call.getQualifier().(PropertyAccess).getQualifier()
+    )
   )
+}
+
+private predicate efSaveChanges(MethodCall call) {
+  call.getTarget().getUndecoratedName() in ["SaveChanges", "SaveChangesAsync"] and
+  call.getTarget()
+      .getDeclaringType()
+      .getABaseType*()
+      .getUnboundDeclaration()
+      .hasFullyQualifiedName(["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbContext")
 }
 
 /** Gets a credential property of the model type of the remote source `n`. */
@@ -1378,27 +1406,35 @@ predicate credentialAndDataExposure(
   )
   or
   // CWE-256 (Entity Framework)
-  exists(DataFlow::Node source, DataFlow::Node sink, CredentialProperty p |
+  exists(DataFlow::Node source, DataFlow::Node sink, CredentialProperty p,
+    MethodCall persist, MethodCall save, Expr context |
     BoundPasswordToEfFlow::flow(source, sink) and
     p = boundCredentialProperty(source) and
-    // the password is not replaced (e.g. by a hash) before the entity is persisted
+    sink.asExpr() = persist.getAnArgument() and
+    efPersistCall(persist) and
+    persist.getEnclosingCallable() = save.getEnclosingCallable() and
+    persist.getControlFlowNode().getASuccessor+() = save.getControlFlowNode() and
+    efSaveChanges(save) and
+    context = efPersistenceContext(persist) and
+    sameEntity(context, save.getQualifier()) and
+    // the password is not replaced (e.g. by a hash) before the entity is saved
     not exists(AssignExpr write, PropertyAccess target |
       target = write.getLeftOperand() and
       write.getLeftOperand().(PropertyAccess).getTarget().getUnboundDeclaration() = p and
       sameEntity(target.getQualifier(), sink.asExpr()) and
       write.getEnclosingCallable() =
-        [sink.asExpr().getEnclosingCallable(), source.asParameter().getCallable()] and
+        [save.getEnclosingCallable(), source.asParameter().getCallable()] and
       protectsPersistedPassword(write.getRightOperand()) and
-      write.getControlFlowNode().dominates(sink.asExpr().getControlFlowNode()) and
+      write.getControlFlowNode().dominates(save.getControlFlowNode()) and
       not exists(AssignExpr later, PropertyAccess laterTarget |
         laterTarget = later.getLeftOperand() and
         laterTarget.getTarget().getUnboundDeclaration() = p and
         sameEntity(laterTarget.getQualifier(), sink.asExpr()) and
         write.getControlFlowNode().getASuccessor+() = later.getControlFlowNode() and
-        later.getControlFlowNode().getASuccessor+() = sink.asExpr().getControlFlowNode()
+        later.getControlFlowNode().getASuccessor+() = save.getControlFlowNode()
       )
     ) and
-    alert = sink.asExpr() and
+    alert = save and
     message =
       "The model-bound $@ is persisted with its password property '" + p.getName() + "' unhashed." and
     related = source.asParameter() and
