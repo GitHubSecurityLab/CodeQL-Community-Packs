@@ -216,8 +216,8 @@ private predicate emittedForm(StringLiteral form, string attributes, string body
       |
         text.getValue(), "" order by i
       ) and
-    opening = form.getValue().regexpFind("(?is)<form\\b[^>]*>", _, offset) and
-    attributes = opening.regexpCapture("(?is)<form\\b([^>]*)>", 1) and
+    opening = form.getValue().regexpFind("(?is)<form\\b(?:[^'\">]|'[^']*'|\"[^\"]*\")*>", _, offset) and
+    attributes = opening.regexpCapture("(?is)<form\\b((?:[^'\">]|'[^']*'|\"[^\"]*\")*)>", 1) and
     body =
       html.substring(offset + opening.length(), html.length())
           .regexpCapture("(?is)((?:(?!</?form\\b).)*).*", 1)
@@ -246,8 +246,8 @@ private predicate formUsesGet(string attributes) {
 bindingset[body]
 private predicate hasPasswordInput(string body) {
   exists(string input, string attributes |
-    input = body.regexpFind("(?is)<input\\b[^>]*>", _, _) and
-    attributes = input.regexpCapture("(?is)<input\\b([^>]*)>", 1) and
+    input = body.regexpFind("(?is)<input\\b(?:[^'\">]|'[^']*'|\"[^\"]*\")*>", _, _) and
+    attributes = input.regexpCapture("(?is)<input\\b((?:[^'\">]|'[^']*'|\"[^\"]*\")*)>", 1) and
     htmlAttributeValue(attributes, "type").regexpMatch("(?i)(?:'password'|\"password\"|password)")
   )
 }
@@ -255,7 +255,8 @@ private predicate hasPasswordInput(string body) {
 /** A string literal opening an HTML form whose `action` is an `http://` URL. */
 private class HttpFormLiteral extends StringLiteral {
   HttpFormLiteral() {
-    this.getValue().regexpMatch("(?is).*<form\\b[^>]*\\saction\\s*=\\s*['\"]?http://.*")
+    this.getValue()
+        .regexpMatch("(?is).*<form\\b(?:[^'\">]|'[^']*'|\"[^\"]*\")*\\saction\\s*=\\s*['\"]?http://.*")
   }
 }
 
@@ -272,8 +273,7 @@ private class GetFormLiteral extends StringLiteral {
 predicate credentialFormOverHttp(HttpFormLiteral form) {
   exists(string attributes, string body |
     emittedForm(form, attributes, body) and
-    not htmlAttributeValue(attributes, "method")
-        .regexpMatch("(?i)(?:'dialog'|\"dialog\"|dialog)") and
+    not htmlAttributeValue(attributes, "method").regexpMatch("(?i)(?:'dialog'|\"dialog\"|dialog)") and
     htmlAttributeValue(attributes, "action")
         .regexpMatch("(?is)(?:'http://[^']*'|\"http://[^\"]*\"|http://[^\\s\"'=<>`]+)") and
     hasPasswordInput(body)
@@ -556,14 +556,13 @@ private Expr efPersistenceContext(MethodCall call) {
   exists(Type declaringType |
     declaringType = call.getTarget().getDeclaringType().getABaseType*().getUnboundDeclaration() and
     (
-      declaringType.hasFullyQualifiedName(
-        ["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbContext"
-      ) and
+      declaringType
+          .hasFullyQualifiedName(["Microsoft.EntityFrameworkCore", "System.Data.Entity"],
+            "DbContext") and
       result = call.getQualifier()
       or
-      declaringType.hasFullyQualifiedName(
-        ["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbSet`1"
-      ) and
+      declaringType
+          .hasFullyQualifiedName(["Microsoft.EntityFrameworkCore", "System.Data.Entity"], "DbSet`1") and
       result = call.getQualifier().(PropertyAccess).getQualifier()
     )
   )
@@ -1408,8 +1407,10 @@ predicate credentialAndDataExposure(
   )
   or
   // CWE-256 (Entity Framework)
-  exists(DataFlow::Node source, DataFlow::Node sink, CredentialProperty p,
-    MethodCall persist, MethodCall save, Expr context |
+  exists(
+    DataFlow::Node source, DataFlow::Node sink, CredentialProperty p, MethodCall persist,
+    MethodCall save, Expr context
+  |
     BoundPasswordToEfFlow::flow(source, sink) and
     p = boundCredentialProperty(source) and
     sink.asExpr() = persist.getAnArgument() and
