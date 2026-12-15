@@ -155,6 +155,15 @@ namespace ExposureReview
         }
 
         [HttpPost]
+        public void ConditionalAlias(User user, User other, bool choose)
+        {
+            var selected = choose ? user : other;
+            selected.Password = HashPassword(selected.Password);
+            context.Update(user);
+            context.SaveChanges(); // $ Alert
+        }
+
+        [HttpPost]
         public void DifferentReceivers(User user, EntityWrapper left, EntityWrapper right)
         {
             left.Current = user;

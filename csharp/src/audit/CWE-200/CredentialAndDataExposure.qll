@@ -1665,7 +1665,7 @@ predicate credentialAndDataExposure(
     not exists(AssignExpr write, PropertyAccess target |
       target = write.getLeftOperand() and
       write.getLeftOperand().(PropertyAccess).getTarget().getUnboundDeclaration() = p and
-      sameEntity(target.getQualifier(), sink.asExpr()) and
+      sameMustEntity(target.getQualifier(), sink.asExpr()) and
       write.getEnclosingCallable() =
         [save.getEnclosingCallable(), source.asParameter().getCallable()] and
       protectsPersistedPassword(write.getRightOperand()) and
@@ -1819,6 +1819,62 @@ predicate credentialAndDataExposure(
     ) and
     related = source.asExpr() and
     relatedText = "this expression"
+  )
+}
+
+/** Holds if `first` and `second` are guaranteed to refer to the same entity. */
+private predicate sameMustEntity(Expr first, Expr second) {
+  first = second
+  or
+  exists(ParameterAccess firstParameter, ParameterAccess secondParameter |
+    first = firstParameter and
+    second = secondParameter and
+    firstParameter.getTarget() = secondParameter.getTarget() and
+    not exists(ParameterWrite write | write.getTarget() = firstParameter.getTarget())
+  )
+  or
+  exists(LocalVariableAccess local, LocalVariable variable |
+    first = local and
+    variable = local.getTarget() and
+    exists(variable.getInitializer()) and
+    not exists(AssignExpr reassignment |
+      reassignment.getLeftOperand().(LocalVariableAccess).getTarget() = variable
+    ) and
+    sameMustEntity(variable.getInitializer(), second)
+  )
+  or
+  exists(LocalVariableAccess local, LocalVariable variable |
+    second = local and
+    variable = local.getTarget() and
+    exists(variable.getInitializer()) and
+    not exists(AssignExpr reassignment |
+      reassignment.getLeftOperand().(LocalVariableAccess).getTarget() = variable
+    ) and
+    sameMustEntity(first, variable.getInitializer())
+  )
+  or
+  exists(FieldAccess firstField, FieldAccess secondField, Field field |
+    first = firstField and
+    second = secondField and
+    field = firstField.getTarget().getUnboundDeclaration() and
+    field = secondField.getTarget().getUnboundDeclaration() and
+    firstField.getEnclosingCallable() = secondField.getEnclosingCallable() and
+    (
+      field.isStatic()
+      or
+      sameMustEntity(firstField.getQualifier(), secondField.getQualifier())
+    ) and
+    not exists(AssignExpr reassignment, FieldAccess write |
+      write = reassignment.getLeftOperand() and
+      write.getTarget().getUnboundDeclaration() = field and
+      (
+        field.isStatic()
+        or
+        sameEntity(write.getQualifier(), firstField.getQualifier())
+      ) and
+      firstField.getControlFlowNode().getASuccessor+() = reassignment.getControlFlowNode() and
+      reassignment.getControlFlowNode().getASuccessor+() = secondField.getControlFlowNode()
+    )
   )
 }
 
