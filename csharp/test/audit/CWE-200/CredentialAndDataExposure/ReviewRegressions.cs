@@ -74,6 +74,31 @@ namespace ExposureReview
             box.Text = password;
         }
 
+        public void PasswordModeResetAfterWrite(string password)
+        {
+            var box = new TextBox();
+            box.TextMode = TextBoxMode.Password;
+            box.Text = password; // $ Alert
+            box.TextMode = TextBoxMode.SingleLine;
+        }
+
+        private readonly TextBox lifecycleBox = new TextBox();
+
+        public void Page_Init()
+        {
+            lifecycleBox.TextMode = TextBoxMode.Password;
+        }
+
+        public void Page_Load(string password)
+        {
+            lifecycleBox.Text = password; // $ Alert
+        }
+
+        public void Page_PreRender()
+        {
+            lifecycleBox.TextMode = TextBoxMode.SingleLine;
+        }
+
         public void PasswordOnlyInWhere(string password)
         {
             var command = new SqlCommand("UPDATE Users SET FailedAttempts = FailedAttempts + 1 WHERE Password = @Password", null);

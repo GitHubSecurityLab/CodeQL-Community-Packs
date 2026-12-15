@@ -501,6 +501,17 @@ private predicate isPasswordModeControl(PropertyAccess pa) {
         mode.getControlFlowNode().getASuccessor+() = reset.getControlFlowNode()
       ) and
       reset.getControlFlowNode().getASuccessor+() = pa.getControlFlowNode()
+    ) and
+    not exists(AssignExpr reset, PropertyAccess resetAccess |
+      resetAccess = reset.getLeftOperand() and
+      resetAccess.getTarget().hasName("TextMode") and
+      sameControl(resetAccess.getQualifier(), pa.getQualifier()) and
+      reset != mode and
+      (
+        reset.getEnclosingCallable() != pa.getEnclosingCallable()
+        or
+        pa.getControlFlowNode().getASuccessor+() = reset.getControlFlowNode()
+      )
     )
   )
 }
