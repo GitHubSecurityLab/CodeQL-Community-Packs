@@ -152,5 +152,26 @@ namespace Cwe312.Models
             var otherDocument = new XDocument(new XElement("User", Username));
             otherDocument.Save(Filename);
         }
+
+        public void SaveReplacedTree()
+        {
+            XDocument document = ReadCreditCardFile();
+            document.Root.Add(new XElement("Number", Number));
+            document = new XDocument(new XElement("User", Username));
+            document.Save(Filename);
+        }
+
+        public void SaveDifferentReceiverTree()
+        {
+            var left = new XmlDocumentHolder { Document = ReadCreditCardFile() };
+            var right = new XmlDocumentHolder { Document = ReadCreditCardFile() };
+            left.Document.Root.Add(new XElement("Number", Number));
+            right.Document.Save(Filename);
+        }
+    }
+
+    public class XmlDocumentHolder
+    {
+        public XDocument Document { get; set; }
     }
 }

@@ -96,6 +96,22 @@ namespace ExposureReview
 
     public class InheritedHiddenToStringRecord : HiddenToStringRecord { }
 
+    public class RedactedBaseRecord : CredentialRecord
+    {
+        public override string ToString()
+        {
+            return "Password: [redacted]";
+        }
+    }
+
+    public class HiddenCredentialToStringRecord : RedactedBaseRecord
+    {
+        public new string ToString()
+        {
+            return $"Password: {Password}";
+        }
+    }
+
     public class DerivedRecordLogging
     {
         public void Log(InheritedCredentialRecord inherited, UnsafeCredentialRecord unsafeRecord,
@@ -133,6 +149,14 @@ namespace ExposureReview
             Console.WriteLine("Record: " + hidden); // $ Alert
             Console.WriteLine($"{inheritedHidden}"); // $ Alert
             Console.WriteLine("Record: " + inheritedHidden); // $ Alert
+        }
+
+        public void LogHiddenCredential(HiddenCredentialToStringRecord hiddenCredential)
+        {
+            Console.WriteLine(hiddenCredential);
+            Console.WriteLine($"{hiddenCredential}");
+            Console.WriteLine("Record: " + hiddenCredential);
+            Console.WriteLine(hiddenCredential.ToString()); // $ Alert
         }
     }
 }

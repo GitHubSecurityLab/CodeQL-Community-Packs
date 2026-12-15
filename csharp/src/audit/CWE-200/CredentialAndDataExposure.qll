@@ -1062,22 +1062,36 @@ private predicate localTaintWithoutProtectors(DataFlow::Node source, DataFlow::N
 
 /** Holds if `t` has a `ToString()` method that includes a credential. */
 private predicate hasCredentialToString(ValueOrRefType t) {
-  t.getAMember() instanceof CredentialToString
+  exists(Method m |
+    m = t.getAMethod("ToString") and
+    m instanceof CredentialToString and
+    isVirtualCredentialToString(m)
+  )
   or
   // Only an override of Object.ToString replaces the inherited virtual representation.
   // A `new` method hides it for explicit calls, but not for object-based log sinks.
   not exists(Method m |
     m = t.getAMethod("ToString") and
     m.getNumberOfParameters() = 0 and
-    m.getOverridee+().getDeclaringType().hasFullyQualifiedName("System", "Object")
+    isVirtualCredentialToString(m)
   ) and
   hasCredentialToString(t.getBaseClass())
+}
+
+private predicate isVirtualCredentialToString(Method m) {
+  m.getNumberOfParameters() = 0 and
+  m.isOverride() and
+  m.getOverridee+().getDeclaringType().hasFullyQualifiedName("System", "Object")
 }
 
 /** An expression whose string representation includes a credential. */
 private class CredentialStringConversion extends Expr {
   CredentialStringConversion() {
-    this.(MethodCall).getTarget() instanceof CredentialToString
+    exists(MethodCall call |
+      this = call and
+      call.getTarget() instanceof CredentialToString and
+      (not call.isImplicit() or isVirtualCredentialToString(call.getTarget()))
+    )
     or
     exists(MethodCall implicitCall |
       this = implicitCall and
@@ -1337,17 +1351,49 @@ private predicate fileBackedXmlSave(MethodCall save) {
 }
 
 private predicate sameXmlReference(Expr first, Expr second) {
-  sameEntity(first, second)
+  first = second
+  or
+  exists(LocalVariableAccess firstLocal, LocalVariableAccess secondLocal |
+    first = firstLocal and
+    second = secondLocal and
+    firstLocal.getTarget() = secondLocal.getTarget() and
+    firstLocal.getEnclosingCallable() = secondLocal.getEnclosingCallable() and
+    not exists(AssignExpr reassignment, LocalVariableAccess write |
+      write = reassignment.getLeftOperand() and
+      write.getTarget() = firstLocal.getTarget() and
+      (
+        firstLocal.getControlFlowNode().getASuccessor+() = reassignment.getControlFlowNode() and
+        reassignment.getControlFlowNode().getASuccessor+() = secondLocal.getControlFlowNode()
+        or
+        secondLocal.getControlFlowNode().getASuccessor+() = reassignment.getControlFlowNode() and
+        reassignment.getControlFlowNode().getASuccessor+() = firstLocal.getControlFlowNode()
+      )
+    )
+  )
   or
   exists(AssignableAccess firstAccess, AssignableAccess secondAccess |
     firstAccess = first and
     secondAccess = second and
+    not firstAccess instanceof LocalVariableAccess and
+    not secondAccess instanceof LocalVariableAccess and
     firstAccess.getTarget() = secondAccess.getTarget() and
     (
       not firstAccess.getTarget() instanceof Member
       or
-      sameEntity(firstAccess.(QualifiableExpr).getQualifier(),
+      sameXmlReference(firstAccess.(QualifiableExpr).getQualifier(),
         secondAccess.(QualifiableExpr).getQualifier())
+    )
+  )
+  or
+  exists(DataFlow::Node origin |
+    (exists(origin.asParameter()) or origin.asExpr() instanceof ObjectCreation) and
+    DataFlow::localFlow(origin, DataFlow::exprNode(first)) and
+    DataFlow::localFlow(origin, DataFlow::exprNode(second)) and
+    not exists(AssignableAccess firstAccess, AssignableAccess secondAccess |
+      first = firstAccess and
+      second = secondAccess and
+      firstAccess.getTarget() = secondAccess.getTarget() and
+      not firstAccess.getTarget() instanceof Member
     )
   )
 }
@@ -1406,6 +1452,25 @@ private predicate xmlTreeContains(Expr tree, Expr node) {
     read = node and
     write = assign.getLeftOperand() and
     read.getTarget() = write.getTarget() and
+    assign.getControlFlowNode().getASuccessor+() = read.getControlFlowNode() and
+    (
+      not read.getTarget() instanceof Member
+      or
+      sameXmlReference(read.(QualifiableExpr).getQualifier(), write.(QualifiableExpr).getQualifier())
+    ) and
+    not exists(Assignment later, AssignableAccess laterWrite |
+      later != assign and
+      laterWrite = later.getLeftOperand() and
+      laterWrite.getTarget() = write.getTarget() and
+      (
+        not write.getTarget() instanceof Member
+        or
+        sameXmlReference(laterWrite.(QualifiableExpr).getQualifier(),
+          write.(QualifiableExpr).getQualifier())
+      ) and
+      assign.getControlFlowNode().getASuccessor+() = later.getControlFlowNode() and
+      later.getControlFlowNode().getASuccessor+() = read.getControlFlowNode()
+    ) and
     xmlTreeContains(tree, assign.getRightOperand())
   )
 }
