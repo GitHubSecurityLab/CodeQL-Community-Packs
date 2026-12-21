@@ -1,8 +1,8 @@
 name: githubsecurtylab/codeql-cpp-tests
 groups: [cpp, test]
 dependencies:
-    codeql/cpp-all: '12.4.1'
-    codeql/cpp-queries: '1.10.1'
+    codeql/cpp-all: '12.4.2'
+    codeql/cpp-queries: '1.10.2'
     githubsecuritylab/codeql-cpp-queries: '*'
     githubsecuritylab/codeql-cpp-libs: '*'
     githubsecuritylab/codeql-cpp-extensions: '*'

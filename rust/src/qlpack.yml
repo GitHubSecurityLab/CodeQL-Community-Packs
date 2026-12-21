@@ -1,9 +1,9 @@
 library: false
 name: githubsecuritylab/codeql-rust-queries
-version: 0.9.2
+version: 0.9.3
 license: MIT
 suites: suites
 defaultSuiteFile: suites/rust.qls
 dependencies:
-  codeql/rust-all: '0.2.26'
+  codeql/rust-all: '0.2.27'
 extractor: rust

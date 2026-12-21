@@ -1,8 +1,8 @@
 name: githubsecuritylab/codeql-rust-tests
 groups: [rust, test]
 dependencies:
-  codeql/rust-all: '0.2.26'
-  codeql/rust-queries: '0.1.47'
+  codeql/rust-all: '0.2.27'
+  codeql/rust-queries: '0.1.48'
   githubsecuritylab/codeql-rust-queries: '*'
   githubsecuritylab/codeql-rust-extensions: '*'
 

@@ -1,7 +1,7 @@
 name: githubsecuritylab/codeql-swift-tests
 groups: [swift, test]
 dependencies:
-  codeql/swift-all: '6.8.8'
+  codeql/swift-all: '6.8.9'
   githubsecuritylab/codeql-swift-queries: '*'
 
 extractor: swift

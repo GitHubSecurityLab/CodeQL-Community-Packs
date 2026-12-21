@@ -1,9 +1,9 @@
 library: false
 name: githubsecuritylab/codeql-python-queries
-version: 0.9.2
+version: 0.9.3
 license: MIT
 suites: suites
 defaultSuiteFile: suites/python.qls
 dependencies:
-  codeql/python-all: '7.2.10'
+  codeql/python-all: '7.2.11'
   githubsecuritylab/codeql-python-libs: '*'
